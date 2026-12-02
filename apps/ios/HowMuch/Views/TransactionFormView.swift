@@ -652,22 +652,34 @@ struct TransactionFormView: View {
     return text
   }
 
+  /// At accessibility sizes "Outflow" no longer fits half the width, so the
+  /// two choices stack and each gets the full width at full size.
   private var directionToggle: some View {
-    HStack(spacing: 0) {
-      directionSegment(.outflow)
-      directionSegment(.inflow)
+    let isStacked = dynamicTypeSize.isAccessibilitySize
+    let layout = isStacked
+      ? AnyLayout(VStackLayout(spacing: 0))
+      : AnyLayout(HStackLayout(spacing: 0))
+    return layout {
+      directionSegment(.outflow, isStacked: isStacked)
+      directionSegment(.inflow, isStacked: isStacked)
     }
     .padding(3)
     .background(
       draft.direction == .inflow ? Theme.limeDeep : Theme.surfaceMuted,
-      in: Capsule()
+      in: directionShape(isStacked: isStacked, inset: 0)
     )
-    // Larger sizes would break "Outflow" over two lines in half the width.
-    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-    .padding(.horizontal, 32)
+    .padding(.horizontal, isStacked ? 0 : 32)
   }
 
-  private func directionSegment(_ direction: EntryDirection) -> some View {
+  /// A capsule side by side; stacked, a capsule's radius would clip the
+  /// rows, so the track and its fill use matching rounded rectangles.
+  private func directionShape(isStacked: Bool, inset: CGFloat) -> AnyShape {
+    isStacked
+      ? AnyShape(RoundedRectangle(cornerRadius: Theme.Radius.card - inset, style: .continuous))
+      : AnyShape(Capsule())
+  }
+
+  private func directionSegment(_ direction: EntryDirection, isStacked: Bool) -> some View {
     let isSelected = draft.direction == direction
     return Button {
       withAnimation(Theme.Motion.standard) {
@@ -676,15 +688,18 @@ struct TransactionFormView: View {
     } label: {
       Text(direction.title)
         .font(.subheadline.weight(.semibold))
-        .lineLimit(1)
-        .minimumScaleFactor(0.5)
+        .lineLimit(isStacked ? nil : 1)
+        .minimumScaleFactor(isStacked ? 1 : 0.5)
+        .multilineTextAlignment(.center)
         .foregroundStyle(Theme.textPrimary)
         .frame(maxWidth: .infinity)
         .padding(.vertical, 8)
+        .padding(.horizontal, isStacked ? 12 : 0)
         .background(
           isSelected ? AnyShapeStyle(Theme.card) : AnyShapeStyle(Color.clear),
-          in: Capsule()
+          in: directionShape(isStacked: isStacked, inset: 3)
         )
+        .contentShape(directionShape(isStacked: isStacked, inset: 3))
     }
     .buttonStyle(.plain)
     // The chosen side is shown only by its fill, so VoiceOver needs the trait.
