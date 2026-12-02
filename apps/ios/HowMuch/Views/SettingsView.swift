@@ -387,6 +387,23 @@ struct SettingsView: View {
     }
   }
 
+  private var privacySection: some View {
+    Section {
+      Toggle(isOn: Binding(
+        get: { PrivacyCover.shared.isEnabled },
+        set: { PrivacyCover.shared.applyEnabledPreference($0) }
+      )) {
+        Label("Hide in app switcher", systemImage: "eye.slash")
+      }
+      .tint(Theme.accent)
+      .accessibilityIdentifier("hide-in-app-switcher")
+    } header: {
+      Text("Privacy")
+    } footer: {
+      Text("Covers Halation while you switch apps, so balances and transactions stay out of the app switcher.")
+    }
+  }
+
   // MARK: Local mode
 
   /// Local mode has no server session to manage: no sign-in, plan choice or
@@ -406,6 +423,7 @@ struct SettingsView: View {
       }
       assistantSection
       captureSection
+      privacySection
       RemindersSettingsSection()
       DataSection()
     }
@@ -466,6 +484,7 @@ struct SettingsView: View {
       categoriserSection
       assistantSection
       captureSection
+      privacySection
       RemindersSettingsSection()
       DataSection(isSelectionSaved: exportSelectionSaved)
       if let localArchive {

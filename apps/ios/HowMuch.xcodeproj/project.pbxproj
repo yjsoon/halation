@@ -66,6 +66,7 @@
 		A10000000000000000000069 /* ScheduledTransactionEditorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000079 /* ScheduledTransactionEditorView.swift */; };
 		A10000000000000000000028 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000018 /* SettingsView.swift */; };
 		A10000000000000000000029 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000019 /* Theme.swift */; };
+		E70000000000000000000002 /* PrivacyCover.swift in Sources */ = {isa = PBXBuildFile; fileRef = E70000000000000000000001 /* PrivacyCover.swift */; };
 		A50000000000000000000031 /* RewardRowProjection.swift in Sources */ = {isa = PBXBuildFile; fileRef = A50000000000000000000030 /* RewardRowProjection.swift */; };
 		D10000000000000000000004 /* RewardExposure.swift in Sources */ = {isa = PBXBuildFile; fileRef = D10000000000000000000003 /* RewardExposure.swift */; };
 		A50000000000000000000033 /* RewardDraftPeriod.swift in Sources */ = {isa = PBXBuildFile; fileRef = A50000000000000000000032 /* RewardDraftPeriod.swift */; };
@@ -310,6 +311,7 @@
 		A10000000000000000000078 /* ScheduledTransactionsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScheduledTransactionsView.swift; sourceTree = "<group>"; };
 		A10000000000000000000079 /* ScheduledTransactionEditorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScheduledTransactionEditorView.swift; sourceTree = "<group>"; };
 		A10000000000000000000018 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
+		E70000000000000000000001 /* PrivacyCover.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrivacyCover.swift; sourceTree = "<group>"; };
 		A10000000000000000000019 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
 		A50000000000000000000030 /* RewardRowProjection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RewardRowProjection.swift; sourceTree = "<group>"; };
 		D10000000000000000000003 /* RewardExposure.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RewardExposure.swift; sourceTree = "<group>"; };
@@ -520,6 +522,7 @@
 				F00000000000000000000100 /* RewardTypography.swift */,
 				A50000000000000000000032 /* RewardDraftPeriod.swift */,
 				A10000000000000000000019 /* Theme.swift */,
+				E70000000000000000000001 /* PrivacyCover.swift */,
 				D20000000000000000000005 /* PayeeNames.swift */,
 			);
 			path = Support;
@@ -902,6 +905,7 @@
 				A1000000000000000000002D /* RegisterQuery.swift in Sources */,
 				A200000000000000000000C1 /* RegisterApproval.swift in Sources */,
 				A10000000000000000000029 /* Theme.swift in Sources */,
+				E70000000000000000000002 /* PrivacyCover.swift in Sources */,
 				A50000000000000000000031 /* RewardRowProjection.swift in Sources */,
 				D10000000000000000000004 /* RewardExposure.swift in Sources */,
 				F00000000000000000000101 /* RewardTypography.swift in Sources */,

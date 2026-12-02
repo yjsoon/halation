@@ -96,6 +96,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
     QuickAction.register()
+    PrivacyCover.shared.start()
     IntakeNotifier.shared.activate()
     IntakeBackgroundRefresh.shared.register()
     return true
