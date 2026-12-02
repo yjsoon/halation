@@ -82,6 +82,24 @@ export function ClaimGlyph(): ReactElement {
 }
 
 /**
+ * The claim mark before an amount in an idle row: the To claim glyph, or the
+ * same sheet ticked once the spend has been claimed.
+ */
+export function ClaimMark({ claimed, claimedOn }: { claimed: boolean; claimedOn?: string | null }): ReactElement {
+  const label = claimed ? claimedLabel(claimedOn) : "To claim";
+  return (
+    <span className={claimed ? "claim-mark claim-mark-done" : "claim-mark"} role="img" aria-label={label} title={label}>
+      {claimed ? (
+        <svg width="10" height="12" viewBox="0 0 10 12" aria-hidden="true">
+          <path d="M1.5 0.75h4.5l2.5 2.5v8h-7z" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round" />
+          <path d="M3 6.9l1.4 1.5L7 5.3" fill="none" stroke="currentColor" strokeWidth="1.1" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      ) : <ClaimGlyph />}
+    </span>
+  );
+}
+
+/**
  * The ≈ before an estimated amount in an idle row. A button: activating it
  * confirms the amount as it stands.
  */

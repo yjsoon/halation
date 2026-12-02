@@ -705,7 +705,12 @@
    the same nine cells (select, date, account, payee, category, memo, outflow,
    inflow, status), so the cells are placed by position. */
 @media (max-width: 1000px) {
+  /* Room for the cards' reach (below): 12px each side, which on phones is
+     the whole page gutter. */
   .table-wrap-wide:has(> .register-table) {
+    width: auto;
+    margin-inline: -12px;
+    padding-inline: 12px;
     overflow-x: visible;
     background: none;
   }
@@ -729,7 +734,11 @@
     align-items: baseline;
     column-gap: 8px;
     row-gap: 2px;
-    padding: 9px 0 8px;
+    /* A card reaches 12px past its text into the page gutter, so a wash's
+       3px bar stands 9px clear of the checkbox, and the text stays in line
+       with the toolbar above. On phones the card runs edge to edge. */
+    margin-inline: -12px;
+    padding: 9px 12px 8px;
     border-bottom: 1px solid var(--rule);
     touch-action: manipulation;
   }
@@ -795,6 +804,20 @@
 
   .register-table tbody tr:not(.register-compose-row) td:nth-child(8):not(:empty)::before {
     content: "+";
+  }
+
+  /* A marked amount reads "≈ −$12.30": the marks lead and the sign stays on
+     its figure. The figure alone sets the cell's baseline, so a marked card
+     lines up like any other. */
+  .register-table tbody td.num:has(> :is(.claim-mark, .estimate-mark)) {
+    display: flex;
+    justify-content: flex-end;
+    align-items: baseline;
+  }
+
+  .register-table tbody td.num > :is(.claim-mark, .estimate-mark) {
+    order: -1;
+    align-self: center;
   }
 
   .register-table tbody td:nth-child(9) {

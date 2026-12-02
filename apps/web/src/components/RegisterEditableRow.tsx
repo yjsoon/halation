@@ -25,11 +25,11 @@ import {
   type RegisterRowRef,
   type RowEditContext,
 } from "../lib/register-row-edit";
-import { memoForDisplay, savedClaim, type ClaimStatus } from "../lib/follow-up";
+import { memoForDisplay, savedClaim } from "../lib/follow-up";
 import { CategorySelect } from "./CategorySelect";
 import { DirectionToggle } from "./DirectionToggle";
 import { FlagPicker } from "./FlagTag";
-import { ClaimGlyph, EstimateMark, FollowUpChips, claimedLabel } from "./FollowUpChips";
+import { ClaimMark, EstimateMark, FollowUpChips } from "./FollowUpChips";
 import { PayeeCombobox } from "./PayeeCombobox";
 
 export type RowEditSurface = {
@@ -127,10 +127,22 @@ export function RegisterEditableRow(props: {
   if (!active || !draft) {
     const linkedMirror = row.kind === "posted" && Boolean(row.transaction.parent_transaction_id);
     const estimated = row.kind === "posted" && row.transaction.needs_confirmation === true;
-    const estimate = estimated ? <EstimateMark onConfirm={onConfirm} busy={confirming} /> : null;
+    const memo = idleMemo(row, line);
+    const shown = memoForDisplay(memo === "-" ? "" : memo, row.kind === "posted" ? row.transaction.claim_status : null);
+    // The follow-up marks before the amount: the claim, then the estimate's ≈
+    // next to the figure it qualifies.
+    const marks = (
+      <>
+        {shown.claim ? (
+          <ClaimMark claimed={shown.claim === "claimed"} claimedOn={row.kind === "posted" ? savedClaim(row.transaction).claimedOn : null} />
+        ) : null}
+        {estimated ? <EstimateMark onConfirm={onConfirm} busy={confirming} /> : null}
+      </>
+    );
     const className = [
       "register-row-idle",
       split ? "split-line-row" : null,
+      shown.claim === "to-claim" ? "register-row-to-claim" : null,
       estimated ? "register-row-to-confirm" : null,
       !split && !approved ? "register-row-unapproved" : null,
       targeted ? "register-row-targeted" : null,
@@ -192,17 +204,15 @@ export function RegisterEditableRow(props: {
           focus="memo"
           surface={surface}
           className="muted memo-cell"
-          title={idleMemoTitle(row, line)}
+          title={shown.text}
         >
-          <span className="register-memo-text">
-            <IdleMemo memo={idleMemo(row, line)} claimStatus={row.kind === "posted" ? row.transaction.claim_status : null} claimedOn={row.kind === "posted" ? row.transaction.claimed_on : null} />
-          </span>
+          <span className="register-memo-text">{shown.text || "-"}</span>
         </IdleCell>
         <IdleCell row={row} focus="outflow" surface={surface} className="num amount-negative">
-          {idleOutflow(row, line) ? <>{estimate}{idleOutflow(row, line)}</> : null}
+          {idleOutflow(row, line) ? <>{marks}{idleOutflow(row, line)}</> : null}
         </IdleCell>
         <IdleCell row={row} focus="inflow" surface={surface} className="num amount-positive">
-          {idleInflow(row, line) ? <>{estimate}{idleInflow(row, line)}</> : null}
+          {idleInflow(row, line) ? <>{marks}{idleInflow(row, line)}</> : null}
         </IdleCell>
         <td className="register-status">{split ? null : status}</td>
       </tr>
@@ -637,36 +647,11 @@ function idleCategory(row: RegisterRowRef, line: Subtransaction | undefined): st
   return txn.transfer_account_id ? "Transfer" : (txn.category_name ?? "Uncategorised");
 }
 
-/** A memo with the row's claim shown as a tag before the text. */
-function IdleMemo({ memo, claimStatus, claimedOn }: { memo: string; claimStatus?: ClaimStatus | null; claimedOn?: string | null }): ReactElement {
-  const { claim, text } = memoForDisplay(memo === "-" ? "" : memo, claimStatus);
-  if (!claim) return <>{memo}</>;
-  return (
-    <>
-      <span
-        className={claim === "to-claim" ? "memo-claim memo-claim-todo" : "memo-claim memo-claim-done"}
-        title={claim === "claimed" ? claimedLabel(claimedOn) : undefined}
-      >
-        {claim === "to-claim" ? <ClaimGlyph /> : null}
-        {claim === "to-claim" ? "To claim" : "Claimed"}
-      </span>
-      {text ? ` ${text}` : null}
-    </>
-  );
-}
-
 function idleMemo(row: RegisterRowRef, line: Subtransaction | undefined): string {
   if (row.kind === "split-line") {
     return line?.memo ?? "-";
   }
   return row.transaction.memo ?? "-";
-}
-
-function idleMemoTitle(row: RegisterRowRef, line: Subtransaction | undefined): string {
-  if (row.kind === "split-line") {
-    return line?.memo ?? "";
-  }
-  return row.transaction.memo ?? "";
 }
 
 function idleOutflow(row: RegisterRowRef, line: Subtransaction | undefined): string {
