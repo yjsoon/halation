@@ -262,7 +262,9 @@ a.page-eyebrow:hover {
   margin-left: auto;
 }
 
+/* The stack sets the box's width; the input's usual 240px floor would push it past the bar. */
 .register-header + .filter-stack .search-input {
+  min-width: 0;
   min-height: 36px;
   border-radius: 24px;
   border-color: var(--rule);

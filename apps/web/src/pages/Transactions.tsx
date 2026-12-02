@@ -1,4 +1,4 @@
-import { startTransition, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useOutletContext, useSearchParams } from "react-router-dom";
 import { ApiError, api, BulkApprovalError, useApi } from "../api/client";
 import type {
@@ -2140,7 +2140,9 @@ export function TransactionsPage() {
             placeholder="Search"
             title="Search payee, memo, category or amount"
             value={search}
-            onChange={(event) => startTransition(() => setSearch(event.target.value))}
+            // Set at once, as a controlled input must be: a transition can drop the keystroke that empties
+            // the box. deferredSearch already keeps the list's work off the typing.
+            onChange={(event) => setSearch(event.target.value)}
             aria-label="Search transactions"
           />
         </div>

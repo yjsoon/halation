@@ -39,3 +39,30 @@ Revision: base `5990e85e` plus this round's changes to `FilterRail.tsx`, `Transa
 - `scripts/check.sh`: web and worker typechecks, `verify-ios-focus-zoom`, `bun test` (769 pass, 0 fail), `check: pass`.
 - Recipe rerun on the final code over `5990e85e`: Ledger `Ledger · Halation`, `Balance / $554,523.70 / $540,973.60 cleared · $13,550.10 uncleared`, FairPrice Finest, Scoot and Candlenut listed; `FairPrice` search gives FairPrice Finest only with meta `1 matching transaction`; `142.30`, `142` and `$142.30` keep FairPrice Finest; Everyday Account title, `$198,008.50`, Scoot absent, FairPrice present; `GET …/transactions?since_date=2026-03-01&until_date=2026-05-31` returns 200.
 - Known issue, not from this round: clearing the Search box leaves the list on the matches (`1 matching transaction`, 1 row, still after 12s) instead of the full register (24 rows). It reproduces on `5990e85e` with this round's changes stashed.
+
+## Follow-up round: clearing Search, and Search at 900px
+
+Revision: base `a3c3aeab` plus changes to `Transactions.tsx`, `register.css` and the `transactions-register` recipe's Gotchas.
+
+### Clearing Search
+
+Cause: the Search box's `onChange` set its state inside `startTransition`. A controlled input updated in a transition can drop keystrokes, so the box and the list disagreed. It now sets the state directly; `useDeferredValue` already keeps the list's work off the typing.
+
+Steps on Ledger (`/transactions?range=all&accounts=all`, 24 rows on the fresh seed): type `FairPrice` with the keyboard, select all and Backspace; type `142.30`, press Escape; type `Scoot`, click the box's clear button.
+
+| Step | Before (`a3c3aeab`) | After |
+| --- | --- | --- |
+| Type `FairPrice` | box shows `e`, `24 matching transactions` | box `FairPrice`, 1 row, `1 matching transaction` |
+| Select all, Backspace | 24 rows | 24 rows, Scoot listed |
+| Type `142.30` | box shows `0`, `0 matching transactions` | box `142.30`, 1 row |
+| Escape | 24 rows | 24 rows, Scoot listed |
+| Type `Scoot` | box shows `t`, `24 matching transactions` | box `Scoot`, 1 row |
+| Clear button | 24 rows | 24 rows |
+
+Keystroke by keystroke on Ledger and on Everyday Account: `Fair` gives 1 match, back to `F` gives 8 (Everyday: 5), emptying the box restores 24 (Everyday: 12) rows. A scripted `agent-browser fill … ""` still leaves the matches: it fires `input` with the value already set, so React sees no change. That is the tool, not the app, and the recipe's Gotchas now say how to clear the box.
+
+### Search at 900px
+
+Cause: `.search-input` keeps `min-width: 240px` from `tables-charts.css` while the register's `.search-stack` may shrink to 180px. At 900px the box ran 682 to 922px against a bar ending at 868px (over at 900, 903, 916, 929 and 942px). The register's Search input now has `min-width: 0`.
+
+Sweep of 58 widths from 721 to 1440px (13px steps, plus 900 and 1440) on Travel Card, Ledger and Everyday Account: no descendant of the filter bar ends past the bar and `scrollWidth` equals the viewport at every width. At 900px the box runs 682 to 868px (186px wide), ending at the bar's edge.

@@ -38,6 +38,7 @@ Preconditions:
 
 ## Gotchas
 
+- Clear the searchbox the way a person does: select all and Backspace, Escape, or the box's clear button. A scripted fill of an empty string (`agent-browser fill … ""`) sets the value without React seeing a change, so the matches stay on screen.
 - Bare `/transactions` defaults to the last two months. In 2026-08 that window is empty. Use **Ledger** or `range=all`, not the default.
 - Search queries the plan, not only the rows already on screen. Amounts match as displayed money (`142.30`), not as milliunit digit strings. On iOS the extra control is **Load older matches**, never scroll.
 - On iOS the register opens with no search field. Tap the magnifier (**Search**) in the top bar to show it; **Cancel** with an empty field hides it again.
