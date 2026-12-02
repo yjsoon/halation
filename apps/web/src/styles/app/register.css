@@ -79,7 +79,7 @@ a.page-eyebrow:hover {
 }
 
 .register-masthead > .rw-face[data-variant] {
-  padding: 30px var(--masthead-inset);
+  padding: 20px var(--masthead-inset) 18px;
   border-radius: 0;
   box-shadow: none;
 }
@@ -159,10 +159,10 @@ a.page-eyebrow:hover {
 .register-masthead-sky {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 6px;
   align-self: flex-start;
   max-width: 72%;
-  margin-bottom: 44px;
+  margin-bottom: 34px;
   color: var(--rw-ink);
 }
 
@@ -216,8 +216,8 @@ a.page-eyebrow:hover {
 }
 
 .register-header + .filter-stack .filter-toggle {
-  min-height: 40px;
-  padding: 6px 14px;
+  min-height: 32px;
+  padding: 4px 14px;
   border-color: var(--rule);
   border-radius: 24px;
 }
@@ -232,6 +232,86 @@ a.page-eyebrow:hover {
 
 .register-header + .filter-stack .custom-range input {
   border-radius: 8px;
+}
+
+/* One line for the register's controls: Filters and its summary, the approve, confirm, claim and
+   uncategorised chips, then Search and Add transaction at the end. It wraps only when they do not fit. */
+.register-header + .filter-stack .filter-bar {
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+
+.register-header + .filter-stack .filter-bar .filter-summary-text {
+  flex: 0 1 auto;
+}
+
+.register-follow-ups {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.register-follow-ups:empty {
+  display: none;
+}
+
+.register-header + .filter-stack .filter-bar .search-stack {
+  flex: 1 1 180px;
+  min-width: 180px;
+  max-width: 420px;
+  margin-left: auto;
+}
+
+.register-header + .filter-stack .search-input {
+  min-height: 36px;
+  border-radius: 24px;
+  border-color: var(--rule);
+  padding-inline: 16px;
+}
+
+.register-header + .filter-stack .search-input::placeholder {
+  color: var(--ink-faint);
+  opacity: 1;
+}
+
+.register-header + .filter-stack .filter-bar .register-add-link {
+  min-height: 36px;
+  padding-block: 6px;
+}
+
+/* The account's name with its own actions, Reconcile and Account settings, beside it. */
+.register-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+}
+
+.register-title-row h1 {
+  margin-right: 6px;
+}
+
+.register-header-action {
+  min-height: 28px;
+  padding: 3px 12px;
+  border: 1px solid var(--rule);
+  border-radius: 24px;
+  background: color-mix(in srgb, var(--paper-raised) 72%, transparent);
+  color: var(--ink);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color var(--dur-fast);
+}
+
+.register-header-action:hover:not(:disabled) {
+  border-color: var(--ink);
+}
+
+.register-header-action:disabled {
+  cursor: default;
+  opacity: 0.45;
 }
 
 .register-table-one-account th:nth-child(3),
@@ -301,18 +381,6 @@ a.page-eyebrow:hover {
   letter-spacing: 0;
 }
 
-.register-toolbar .search-input {
-  min-height: 40px;
-  border-radius: 24px;
-  border-color: var(--rule);
-  padding-inline: 16px;
-}
-
-.register-toolbar .search-input::placeholder {
-  color: var(--ink-faint);
-  opacity: 1;
-}
-
 @media (max-width: 720px) {
   .report-header.register-header {
     padding: 12px 0;
@@ -361,54 +429,24 @@ a.page-eyebrow:hover {
     border: 1px solid var(--rule-control);
   }
 
-  .register-header ~ .register-toolbar {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: 10px;
+  .register-header + .filter-stack .register-follow-ups {
+    order: 2;
+    flex-basis: 100%;
   }
 
-  .register-toolbar > .register-toolbar-actions {
-    grid-column: 2;
-    grid-row: 1;
-    width: auto;
-    max-width: 140px;
-    flex-direction: column;
+  .register-header + .filter-stack .filter-bar .search-stack {
+    order: 3;
+    flex-basis: 100%;
+    max-width: none;
   }
 
-  .register-toolbar-actions:has(.register-card-settings) {
-    display: contents;
-  }
-
-  .register-toolbar-actions:has(.register-card-settings) > .register-secondary-action:not(.register-card-settings) {
-    grid-column: 2;
-    grid-row: 1;
-  }
-
-  .register-toolbar-actions > .register-card-settings {
-    grid-column: 1 / -1;
-    grid-row: 2;
-    justify-self: start;
-    min-height: 32px;
-    padding: 4px 12px;
-  }
-
-  .register-toolbar-actions > button.register-add-link:not(.register-secondary-action) {
+  /* The top bar's + Add is the phone's way in. */
+  .register-header + .filter-stack .filter-bar .register-add-link {
     display: none;
   }
 
-  .register-toolbar > .headline-row {
-    display: contents;
-  }
-
-  .register-toolbar > .headline-row .search-stack {
-    grid-column: 1;
-    grid-row: 1;
-    min-width: 0;
-  }
-
-  .register-toolbar > .headline-row > button {
-    grid-column: 1 / -1;
-    justify-self: start;
+  .register-header-action {
+    min-height: 32px;
   }
 
   .register-footer .register-hint {
@@ -425,6 +463,58 @@ a.page-eyebrow:hover {
   font-size: 10px;
 }
 
+.register-balance-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+/* Wider than a phone, the cleared split and reconcile date stand beside the balance, not under it. */
+@media (min-width: 721px) {
+  .register-balance-hero {
+    flex-flow: row wrap;
+    justify-content: flex-end;
+    align-items: flex-end;
+    column-gap: 18px;
+  }
+
+  .register-masthead .register-balance-hero {
+    justify-content: flex-start;
+  }
+
+  .register-balance-hero > .figure-label {
+    flex-basis: 100%;
+  }
+
+  .register-header:not(.register-masthead) .register-balance-hero > .figure-label {
+    text-align: right;
+  }
+
+  .register-balance-detail {
+    padding-bottom: 5px;
+  }
+
+  /* A pointer's line: smaller chips, and Search and Add at the Filters button's 32px. Phones keep their sizes for touch. */
+  .register-follow-ups {
+    gap: 6px;
+  }
+
+  .register-follow-ups > button {
+    gap: 4px;
+    padding: 2px 9px;
+    font-size: 11.5px;
+    line-height: 1.4;
+  }
+
+  .register-header + .filter-stack :is(.search-input, .filter-bar .register-add-link) {
+    min-height: 32px;
+  }
+
+  .register-header + .filter-stack .filter-bar .register-add-link {
+    padding-block: 4px;
+  }
+}
+
 .register-balance-breakdown,
 .register-balance-note {
   font-variant-numeric: tabular-nums;
@@ -439,15 +529,6 @@ a.page-eyebrow:hover {
 .register-balance-note {
   font-size: 11.5px;
   color: var(--ink-faint);
-}
-
-.register-toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 14px 0;
 }
 
 .register-toolbar-actions {
@@ -816,15 +897,6 @@ a.page-eyebrow:hover {
 .register-add-link:disabled {
   cursor: default;
   opacity: 0.45;
-}
-
-.register-toolbar .headline-row {
-  gap: 12px;
-  justify-content: flex-end;
-}
-
-.register-toolbar .search-stack {
-  min-width: min(360px, 38vw);
 }
 
 .register-bulk-bar {

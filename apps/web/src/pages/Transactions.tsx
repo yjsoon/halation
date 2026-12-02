@@ -2004,7 +2004,33 @@ export function TransactionsPage() {
   return (
     <>
       {(() => {
-        const title = <h1 ref={setHeading} tabIndex={-1}>{registerLabel}</h1>;
+        // The account's own actions sit beside its name, which leaves the filter bar one line for the rows.
+        const title = (
+          <div className="register-title-row">
+            <h1 ref={setHeading} tabIndex={-1}>{registerLabel}</h1>
+            <button
+              type="button"
+              className="register-header-action"
+              onClick={openReconcile}
+              disabled={Boolean(mutatingId)}
+            >
+              Reconcile
+            </button>
+            {selectedAccount && (
+              <button
+                type="button"
+                ref={cardSettingsButtonRef}
+                className="register-header-action"
+                aria-expanded={cardSettingsOpen}
+                aria-controls="account-settings"
+                disabled={cardSettingsSaving}
+                onClick={() => setCardSettingsAccountId(cardSettingsOpen ? null : selectedAccount.id)}
+              >
+                Account settings <span aria-hidden="true">{cardSettingsOpen ? "▴" : "▾"}</span>
+              </button>
+            )}
+          </div>
+        );
         const balanceRow = (
           <div className="headline-row register-balances">
             <div className="headline-figure register-balance-hero">
@@ -2012,15 +2038,17 @@ export function TransactionsPage() {
               <span key={balances.today} className={`figure-value figure-settle ${balanceTone(balances.today)}`}>
                 {formatMoney(balances.today)}
               </span>
-              {balances.today !== balances.working && (
-                <span className="register-balance-note">Working {formatMoney(balances.working)} including posted scheduled</span>
-              )}
-              <span className="register-balance-breakdown">
-                {formatMoney(balances.cleared)} cleared · <span className={balanceTone(balances.uncleared)}>{formatMoney(balances.uncleared)}</span> uncleared
+              <span className="register-balance-detail">
+                {balances.today !== balances.working && (
+                  <span className="register-balance-note">Working {formatMoney(balances.working)} including posted scheduled</span>
+                )}
+                <span className="register-balance-breakdown">
+                  {formatMoney(balances.cleared)} cleared · <span className={balanceTone(balances.uncleared)}>{formatMoney(balances.uncleared)}</span> uncleared
+                </span>
+                {selectedAccount?.last_reconciled_date && (
+                  <span className="register-balance-note">Last reconciled {formatDate(selectedAccount.last_reconciled_date)}</span>
+                )}
               </span>
-              {selectedAccount?.last_reconciled_date && (
-                <span className="register-balance-note">Last reconciled {formatDate(selectedAccount.last_reconciled_date)}</span>
-              )}
             </div>
           </div>
         );
@@ -2041,53 +2069,9 @@ export function TransactionsPage() {
         accountScopeFixed={Boolean(selectedAccount)}
         // A report drill-down hides rows no filter control accounts for.
         scopeNote={flow === "activity" ? "Uncategorised transfers not shown" : flow === "outflow" || wantsUncategorised ? "Outflows only" : undefined}
-      />
-      <div className="register-toolbar">
-        <div className="register-toolbar-actions">
-          <button
-            type="button"
-            ref={addTransactionRef}
-            className="register-add-link"
-            onClick={openCompose}
-            disabled={!canCompose || mutationBusy}
-            title={!canCompose
-              ? selectedAccount?.closed ? "This account is closed"
-                : noOpenAccounts ? "All accounts are closed. Add an open account first."
-                : undefined
-              : undefined}
-          >
-            + Add transaction
-          </button>
-          <button
-            type="button"
-            className="register-add-link register-secondary-action"
-            onClick={openReconcile}
-            disabled={Boolean(mutatingId)}
-          >
-            Reconcile
-          </button>
-          {selectedAccount && (
-            <button
-              type="button"
-              ref={cardSettingsButtonRef}
-              className="register-add-link register-secondary-action register-card-settings"
-              aria-expanded={cardSettingsOpen}
-              aria-controls="account-settings"
-              disabled={cardSettingsSaving}
-              onClick={() => setCardSettingsAccountId(cardSettingsOpen ? null : selectedAccount.id)}
-            >
-              Account settings <span aria-hidden="true">{cardSettingsOpen ? "▴" : "▾"}</span>
-            </button>
-          )}
-          {cardTermsOpen && selectedAccount && (
-            <CardTermsDialog
-              accountId={selectedAccount.id}
-              onClose={() => setCardTermsOpen(false)}
-              onSaved={(message) => { setMutationError(null); setMutationSuccess(message); setCardTermsGeneration((n) => n + 1); }}
-            />
-          )}
-        </div>
-        <div className="headline-row">
+      >
+        {/* The follow-up chips narrow the rows too, so they share the filter bar's line with Search and Add. */}
+        <div className="register-follow-ups">
           {showsUnapprovedBadge(unapprovedCount, unapprovedOnly, Boolean(unapprovedCountQuery.error)) && (
             <button
               type="button"
@@ -2147,20 +2131,41 @@ export function TransactionsPage() {
               Showing uncategorised · clear
             </button>
           )}
-          <div className="search-stack">
-            <input
-              type="search"
-              name="search"
-              className="search-input"
-              placeholder="Search"
-              title="Search payee, memo, category or amount"
-              value={search}
-              onChange={(event) => startTransition(() => setSearch(event.target.value))}
-              aria-label="Search transactions"
-            />
-          </div>
         </div>
-      </div>
+        <div className="search-stack">
+          <input
+            type="search"
+            name="search"
+            className="search-input"
+            placeholder="Search"
+            title="Search payee, memo, category or amount"
+            value={search}
+            onChange={(event) => startTransition(() => setSearch(event.target.value))}
+            aria-label="Search transactions"
+          />
+        </div>
+        <button
+          type="button"
+          ref={addTransactionRef}
+          className="register-add-link"
+          onClick={openCompose}
+          disabled={!canCompose || mutationBusy}
+          title={!canCompose
+            ? selectedAccount?.closed ? "This account is closed"
+              : noOpenAccounts ? "All accounts are closed. Add an open account first."
+              : undefined
+            : undefined}
+        >
+          + Add transaction
+        </button>
+      </FilterRail>
+      {cardTermsOpen && selectedAccount && (
+        <CardTermsDialog
+          accountId={selectedAccount.id}
+          onClose={() => setCardTermsOpen(false)}
+          onSaved={(message) => { setMutationError(null); setMutationSuccess(message); setCardTermsGeneration((n) => n + 1); }}
+        />
+      )}
 
       {selectedRowIds.length > 0 && (
         <div className="register-bulk-bar" role="group" aria-label="Selected transaction actions">

@@ -370,18 +370,8 @@
     gap: 14px 16px;
   }
 
-  .register-toolbar {
-    align-items: flex-start;
-    flex-direction: column;
-  }
-
-  .register-toolbar-actions,
-  .register-toolbar .headline-row,
-  .register-toolbar .search-stack {
-    width: 100%;
-  }
-
   .register-toolbar-actions {
+    width: 100%;
     justify-content: space-between;
   }
 

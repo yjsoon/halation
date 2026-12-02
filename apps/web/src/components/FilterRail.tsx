@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import type { Interval } from "../api/types";
 import { splitCategoryGroups, UNCATEGORISED_CATEGORY_ID } from "../lib/categories";
 import {
@@ -28,9 +28,11 @@ interface Props {
   throughToday?: boolean;
   /** Rows the page leaves out for a reason no control here shows (a report drill-down). */
   scopeNote?: string;
+  /** More of the page's own controls on the collapsed bar's line, after the summary. */
+  children?: ReactNode;
 }
 
-export function FilterRail({ filters, setFilters, intervals, showCategories = true, groups, busy = false, collapsible = false, accountScopeFixed = false, throughToday = false, scopeNote }: Props) {
+export function FilterRail({ filters, setFilters, intervals, showCategories = true, groups, busy = false, collapsible = false, accountScopeFixed = false, throughToday = false, scopeNote, children }: Props) {
   const [open, setOpen] = useState(false);
   const stackRef = useRef<HTMLDivElement>(null);
   const { accounts, categoryGroups } = usePlan();
@@ -75,9 +77,12 @@ export function FilterRail({ filters, setFilters, intervals, showCategories = tr
 
   const summary = [
     formatDateRange(filters.from, filters.to),
-    filters.accountIds.length
-      ? `${filters.accountIds.length} account${filters.accountIds.length === 1 ? "" : "s"}`
-      : "All accounts",
+    // An account register's one account is its title, not news.
+    accountScopeFixed
+      ? null
+      : filters.accountIds.length
+        ? `${filters.accountIds.length} account${filters.accountIds.length === 1 ? "" : "s"}`
+        : "All accounts",
     showCategories
       ? filters.categoryIds.length
         ? `${filters.categoryIds.length} categor${filters.categoryIds.length === 1 ? "y" : "ies"}`
@@ -125,6 +130,7 @@ export function FilterRail({ filters, setFilters, intervals, showCategories = tr
               Clear filters
             </button>
           )}
+          {children}
         </div>
       )}
       {(!collapsible || open) && (
