@@ -113,6 +113,16 @@ Thin intents (`Add from Text`, `Add from Image`) copy bytes into the #87 App Gro
 
 v1 must not: shrink `CaptureRequest` to `TransactionDraft?` (no room for inbox / `N > 1`); return a saved `Transaction` from `perform`; parse in the intent.
 
+## Check Text for a Transaction
+
+For text Shortcuts sends without the owner watching: a bank SMS, a payment app notification, a sentence typed or dictated. `CheckTextForTransactionIntent` (in `Intents/AddFromTextIntent.swift`) runs in the background and never opens the app. It hands the text to the Inbox, not the conversation, as a share with **Let Halation decide** would: the job (`IntakeOrigin.shortcut`) is read by the owner's AI provider, then Apple Intelligence, then the line rules, matched against the register, and waits for **Approve**. Nothing is saved without approval: text from an automation is read with no one checking it, and a misread SMS or a duplicate of a shared screenshot must not reach the ledger.
+
+Parameters: **Text** (usually Shortcut Input), optional **Source** ("DBS SMS", "GrabPay") and optional **Usual Account**. The action returns one line of text for Show Content or Show Notification: `$12.50 to GRABFOOD on DBS Altitude, waiting in your Inbox to approve.`, `Not a transaction. Nothing was added.`, or `Still reading. If it’s a transaction, it will wait in your Inbox to approve.` when the read takes longer than 15 seconds or has to wait for the app.
+
+Not a transaction: text with no figure, a one-time password, a declined or failed payment, or a reminder or statement balance with nothing paid is dropped before a job exists. Text the reader finds no transaction in is discarded without a batch or a notification. In the background a failed Apple Intelligence read still waits for the app, except when the line rules can read the text, so a bank SMS reaches the Inbox at once.
+
+Account, for a row whose text names none the reader matched, first match wins: an open account named in full in the text; card or account digits in the text ("card ending 1234", "x1234") that appear in exactly one account's name or Skill & Memory notes; the **Source** when its words name exactly one account (name or notes); the **Usual Account**; the account the payee was most recently paid from. Each pick is a Why reason ("Card ending 1234 is DBS Altitude", "Usual account for this shortcut"). None of them replaces an account the reader took from the text. With no clue the batch is **Needs you**. Category comes from the reader, learned rules and the payee's history, as for shares.
+
 ## Reuse
 
 | Need | Code |

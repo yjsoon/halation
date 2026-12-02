@@ -32,6 +32,150 @@ enum IntakeLineParser {
     )
   }
 
+  /// Text with no figure in it, a one-time password, a declined payment or a
+  /// reminder: no money moved, so a shortcut drops it without making a batch.
+  static func isClearlyNotATransaction(_ text: String) -> Bool {
+    !text.contains(where: \.isNumber) || moneyDidNotMove(text)
+  }
+
+  /// A reminder counts only when nothing in the text says money already moved.
+  private static func moneyDidNotMove(_ text: String) -> Bool {
+    matches(oneTimeCode, text) || matches(failedPayment, text)
+      || (matches(reminder, text) && !matches(completedMove, text))
+  }
+
+  private enum AlertReading {
+    /// Not a sentence alert: the line rules read it.
+    case notAnAlert
+    /// An alert about money that did not move (an OTP, a reminder, a decline).
+    case notATransaction
+    case row(SlipReaderMapping.Extraction)
+  }
+
+  /// Bank SMS and wallet notifications are a sentence or two, not lines of
+  /// rows: "A purchase of SGD 12.50 was made on your card ending 1234 at GRAB".
+  /// Only short text with a sentence, a transaction word and a figure in the
+  /// budget currency is read this way; anything else goes to the line rules.
+  private static func readAlert(_ text: String, calendar: Calendar, now: Date) -> AlertReading {
+    let lines = text.components(separatedBy: .newlines).map(clean).filter { !$0.isEmpty }
+    guard text.count <= 600, lines.count <= 6,
+          lines.contains(where: { $0.split(separator: " ").count >= 5 }) else {
+      return .notAnAlert
+    }
+    let joined = lines.joined(separator: "\n")
+    guard matches(alertVerb, joined), let amount = alertAmount(joined) else {
+      return .notAnAlert
+    }
+    if moneyDidNotMove(joined) {
+      return .notATransaction
+    }
+    let isInflow = matches(alertInflow, joined)
+    guard let payee = alertPayee(joined, isInflow: isInflow) else {
+      return .notAnAlert
+    }
+    return .row(SlipReaderMapping.Extraction(
+      amount: amount,
+      payee: payee,
+      date: alertDate(joined, calendar: calendar, now: now) ?? "",
+      isInflow: isInflow,
+      direction: isInflow ? "inflow" : "outflow"
+    ))
+  }
+
+  private static let oneTimeCode = regex(
+    #"\b(?:otp|one[- ]time (?:password|passcode|pin|code)|verification code|security code)\b"#
+  )
+  private static let alertVerb = regex(
+    #"\b(?:purchase[ds]?|paid|pay|payment|spent|spend|charged|debited|deducted|transaction|sent|transfer(?:red)?|received|credited|refund(?:ed)?|withdrawn|withdrawal|cashback)\b"#
+  )
+  private static let failedPayment = regex(
+    #"\b(?:declined|unsuccessful|failed|rejected)\b|\bwas not (?:successful|processed|completed)\b"#
+  )
+  private static let reminder = regex(
+    #"\b(?:is|are|will be) due\b|\bdue (?:on|by|date)\b|\bminimum payment\b|\breminder\b|\bstatement balance\b"#
+  )
+  private static let completedMove = regex(
+    #"\b(?:paid|spent|charged|debited|deducted|credited|received|refunded|transferred|withdrawn|purchased)\b|\b(?:was|has been) made\b"#
+  )
+  private static let alertInflow = regex(
+    #"\b(?:received|credited|refund(?:ed)?|cashback|incoming|deposited|sent you|transferred to you)\b"#
+  )
+  /// A budget-currency figure (`SGD 12.50`, `S$12.50`, `$12.50`, `12.50 SGD`).
+  private static let alertMoney = regex(
+    #"(?:\b(?:SGD|S\$)|(?<![A-Za-z])\$)\s?((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?)\b|\b((?:\d{1,3}(?:,\d{3})+|\d+)\.\d{2})\s?SGD\b"#
+  )
+  private static let balanceLead = regex(#"\b(?:balance|bal|limit|avail(?:able)?)\b[^\n]*$"#)
+
+  /// The first budget-currency figure that is not a balance or limit.
+  private static func alertAmount(_ text: String) -> String? {
+    for match in alertMoney.matches(in: text, options: [], range: range(text)) {
+      guard let found = Range(match.range, in: text) else {
+        continue
+      }
+      let lineStart = text[..<found.lowerBound].lastIndex(of: "\n").map { text.index(after: $0) } ?? text.startIndex
+      if matches(balanceLead, String(text[lineStart..<found.lowerBound])) {
+        continue
+      }
+      if let figure = group(match, 1, in: text) ?? group(match, 2, in: text) {
+        return figure.replacingOccurrences(of: ",", with: "")
+      }
+    }
+    return nil
+  }
+
+  private static let labelledPayee = regex(
+    #"^(?:merchant|payee|recipient|paid to|to|from|sender)\s*:\s*(.+)$"#
+  )
+  private static let payeeEnd =
+    #"(?=\s+(?:on|using|with|via|for|if|by|at|from|ref|has|have|had|was|were|is|are|will)\b|\s+\d{1,2}[\s/.-](?:\d|[A-Za-z]{3})|[.,;!?(\n]|\s+-\s|$)"#
+  private static let toPayee = regex(#"\b(?:at|to)\s+(.+?)"# + payeeEnd)
+  private static let fromPayee = regex(#"\bfrom\s+(.+?)"# + payeeEnd)
+  /// The owner's own card or account, never the payee.
+  private static let ownAccount = regex(
+    #"^(?:your|you|my|the|a|an|this)\b|^(?:card|account|a/c|acct)\b|\bending\b"#
+  )
+
+  private static func alertPayee(_ text: String, isInflow: Bool) -> String? {
+    let options: NSRegularExpression.Options = [.caseInsensitive, .anchorsMatchLines]
+    let labelled = try? NSRegularExpression(pattern: labelledPayee.pattern, options: options)
+    let expressions = (labelled.map { [$0] } ?? []) + (isInflow ? [fromPayee, toPayee] : [toPayee, fromPayee])
+    for expression in expressions {
+      for match in expression.matches(in: text, options: [], range: range(text)) {
+        guard let raw = group(match, 1, in: text) else {
+          continue
+        }
+        var payee = raw.trimmingCharacters(in: CharacterSet(charactersIn: " -:*\u{2022}|"))
+        guard !matches(ownAccount, payee), hasWords(payee) else {
+          continue
+        }
+        // A processor or wallet prefix names the merchant after it: GRAB*GRABFOOD.
+        if let star = payee.lastIndex(of: "*") {
+          let merchant = payee[payee.index(after: star)...].trimmingCharacters(in: .whitespaces)
+          if merchant.filter(\.isLetter).count >= 3, !merchant.contains(where: \.isNumber) {
+            payee = merchant
+          }
+        }
+        return String(cleanPayee(payee).prefix(60))
+      }
+    }
+    return nil
+  }
+
+  private static let onDate = regex(#"\bon\s+"#)
+
+  private static func alertDate(_ text: String, calendar: Calendar, now: Date) -> String? {
+    for match in onDate.matches(in: text, options: [], range: range(text)) {
+      guard let found = Range(match.range, in: text) else {
+        continue
+      }
+      let rest = String(text[found.upperBound...].prefix { $0 != "\n" })
+      if let date = leadingDate(rest, calendar: calendar, now: now) {
+        return date.date
+      }
+    }
+    return nil
+  }
+
   private struct Pending {
     var payee: String
     var date: String?
@@ -67,6 +211,14 @@ enum IntakeLineParser {
     calendar: Calendar = .current,
     now: Date = .now
   ) -> [SlipReaderMapping.Extraction] {
+    switch readAlert(text, calendar: calendar, now: now) {
+    case .notATransaction:
+      return []
+    case .row(let row):
+      return [row]
+    case .notAnAlert:
+      break
+    }
     var rows: [SlipReaderMapping.Extraction] = []
     var currentDate: String?
     var pending: Pending?

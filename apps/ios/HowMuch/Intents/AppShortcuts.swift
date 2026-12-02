@@ -19,6 +19,14 @@ struct HowMuchShortcuts: AppShortcutsProvider {
       systemImageName: "text.alignleft"
     )
     AppShortcut(
+      intent: CheckTextForTransactionIntent(),
+      phrases: [
+        "Check text for a transaction in \(.applicationName)",
+      ],
+      shortTitle: "Check Text for a Transaction",
+      systemImageName: "text.magnifyingglass"
+    )
+    AppShortcut(
       intent: AddFromImageIntent(),
       phrases: [
         "Add from an image in \(.applicationName)",

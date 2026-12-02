@@ -11,6 +11,16 @@ extension InboxItem {
   }
 }
 
+/// How a shortcut's text left the Inbox reader, for the action's output.
+enum IntakeShortcutOutcome: Equatable {
+  /// Not a transaction: dropped without a batch.
+  case ignored
+  /// Waiting in the Inbox for approval.
+  case waiting(IntakeJob)
+  /// Still being read, or waiting for the app to open to finish reading.
+  case reading
+}
+
 /// Turns share-sheet entries into jobs, reads them (with the owner's own AI
 /// provider when one is set up, otherwise on device), proposes what to
 /// add or fix, and applies what the owner approves. Reading never writes to the
@@ -167,6 +177,81 @@ final class IntakeCoordinator {
         self.drainTask = nil
       }
     }
+  }
+
+  /// Makes a job for a shortcut's text, read as a share with Let Halation
+  /// decide, and starts reading it. Nil when the job could not be saved.
+  func addShortcutText(_ text: String, source: String?, usualAccountID: String?, model: AppModel) -> UUID? {
+    let id = UUID()
+    let data = Data(text.utf8)
+    let file = InboxSourceFile(filename: "text-1.txt", kind: .text, bytes: data.count)
+    let planID = model.settings.planID
+    let job = IntakeJob(
+      id: id,
+      origin: .shortcut,
+      sourceFiles: [file],
+      decideAccount: true,
+      sourceHint: source,
+      usualAccountID: usualAccountID,
+      state: .reading,
+      planID: planID.isEmpty ? nil : planID,
+      connectionFingerprint: planID.isEmpty ? nil : model.settings.connectionFingerprint
+    )
+    do {
+      try FileManager.default.createDirectory(at: store.sourcesDirectory(for: id), withIntermediateDirectories: true)
+      try data.write(to: store.sourceURL(file, jobID: id), options: .atomic)
+    } catch {
+      store.delete(id)
+      return nil
+    }
+    guard save(job) else {
+      store.delete(id)
+      return nil
+    }
+    drain(model: model)
+    return id
+  }
+
+  /// Waits up to `timeout` for a shortcut's job to be read.
+  func shortcutOutcome(_ id: UUID, timeout: Duration) async -> IntakeShortcutOutcome {
+    let clock = ContinuousClock()
+    let deadline = clock.now.advanced(by: timeout)
+    while true {
+      guard let job = self.job(id) else {
+        return .ignored
+      }
+      switch job.state {
+      case .proposed, .needsYou, .failed, .applied:
+        return .waiting(job)
+      case .discarded:
+        return .ignored
+      case .queued where job.deferredToForeground:
+        return .reading
+      case .queued, .reading:
+        break
+      }
+      guard clock.now < deadline, !Task.isCancelled else {
+        return .reading
+      }
+      try? await Task.sleep(for: .milliseconds(200))
+    }
+  }
+
+  /// "S$12.50 to GRABFOOD on DBS Altitude": a shortcut batch's first row.
+  func shortcutSummary(_ job: IntakeJob, currencyFormat: CurrencyFormat?) -> String? {
+    guard let proposal = job.proposals.first(where: { $0.kind != .alreadyIn }) ?? job.proposals.first else {
+      return nil
+    }
+    let draft = proposal.draft
+    var summary = MoneyCodec.displayString(for: draft.amountMagnitudeMilli, currencyFormat: currencyFormat)
+    let payee = draft.payeeName.trimmingCharacters(in: .whitespacesAndNewlines)
+    if !payee.isEmpty {
+      summary += (draft.direction == .inflow ? " from " : " to ") + payee
+    }
+    if let account = accountNames[draft.accountID] {
+      summary += " on " + account
+    }
+    return summary
   }
 
   /// Resolves once the drain in flight (if any) has finished or been cancelled.
@@ -393,8 +478,15 @@ final class IntakeCoordinator {
   }
 
   /// What the model reader is told: the note typed on this share, then the skill's notes.
-  static func guidance(note: String?, skill: String?) -> String? {
+  static func guidance(note: String?, skill: String?, shortcutSource: String? = nil, fromShortcut: Bool = false) -> String? {
     var parts: [String] = []
+    if fromShortcut {
+      var line = "This text was sent by a shortcut, such as a bank SMS or a payment app notification"
+      if let source = shortcutSource?.trimmingCharacters(in: .whitespacesAndNewlines), !source.isEmpty {
+        line += ", and came from " + String(source.prefix(100))
+      }
+      parts.append(line + ". One-time passwords, reminders, declined payments, balances and offers are not transactions.")
+    }
     if let note = note?.trimmingCharacters(in: .whitespacesAndNewlines), !note.isEmpty {
       parts.append("About this share: " + String(note.prefix(500)))
     }
@@ -490,7 +582,9 @@ final class IntakeCoordinator {
       note: reading.note,
       skill: IntakeSkillStore.shared.skill.promptGuidance(
         accountID: reading.decideAccount ? nil : reading.accountID
-      )
+      ),
+      shortcutSource: reading.sourceHint,
+      fromShortcut: reading.origin == .shortcut
     )
     var extracted: [SlipMappedDraft] = []
     var sourceIndexes: [Int] = []
@@ -498,6 +592,7 @@ final class IntakeCoordinator {
     var providerFailedIndexes: [Int] = []
     var providerFoundNothing = false
     var readAnyText = false
+    var texts: [Int: String] = [:]
     // Nil when the owner reads on device. A chosen provider whose key is
     // locked away (the phone is locked) is not the same as "on device": in the
     // background the read waits for the app to open, so a locked phone never
@@ -508,7 +603,9 @@ final class IntakeCoordinator {
     do {
       remote = try model.captureAI.configuration()
     } catch {
-      if case CaptureAIError.keychain = error, Self.isReadingInBackground {
+      // A shortcut's text goes on to this device's readers, which still
+      // wait for the app when they can't read it.
+      if case CaptureAIError.keychain = error, Self.isReadingInBackground, reading.origin != .shortcut {
         leaveForForeground(id)
         return
       }
@@ -540,6 +637,13 @@ final class IntakeCoordinator {
       if !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
         readAnyText = true
       }
+      texts[index] = text
+      // In the background a failed model read waits for the app. A shortcut's
+      // alert the line rules can read is the exception, so a bank SMS reaches
+      // the Inbox without opening the app.
+      let lineRulesRead = reading.origin == .shortcut && !IntakeLineParser.interpret(
+        text: text, accounts: accounts, categoryGroups: model.categoryGroups, payees: model.payees
+      ).isEmpty
       // A transfers screen is read from its text first: the model and the line
       // parser take its subtitle as the payee and miss the destination account.
       var drafts = IntakeTransferReader.read(
@@ -577,7 +681,8 @@ final class IntakeCoordinator {
         } catch {
           // Too long to send can't succeed on a retry: read it on device now.
           // The app may have gone to the background while the request ran.
-          if !(error is IntakeRemoteReadError), background || Self.isReadingInBackground, readable(id) != nil {
+          if !(error is IntakeRemoteReadError), background || Self.isReadingInBackground, readable(id) != nil,
+             !lineRulesRead {
             leaveForForeground(id)
             return
           }
@@ -599,9 +704,9 @@ final class IntakeCoordinator {
             guidance: guidance
           )
         } catch {
-          if background || Self.isReadingInBackground, readable(id) != nil {
-            // The model failed (not "returned no spends"). Don't settle for the
-            // line parser in the background: wait for a foreground read.
+          // The model failed (not "returned no spends"). Don't settle for the
+          // line parser in the background: wait for a foreground read.
+          if background || Self.isReadingInBackground, readable(id) != nil, !lineRulesRead {
             leaveForForeground(id)
             return
           }
@@ -640,6 +745,14 @@ final class IntakeCoordinator {
       guard var current = readable(id) else {
         return
       }
+      if current.origin == .shortcut {
+        // Text that is not a transaction leaves no batch and no notification.
+        current.state = .discarded
+        if save(current) {
+          store.deleteSources(id)
+        }
+        return
+      }
       current.state = .failed
       current.failureMessage = !readAnyText
         ? "Couldn’t read this. No text was found."
@@ -652,8 +765,29 @@ final class IntakeCoordinator {
 
     let openIDs = Set(accounts.map(\.id))
     var needsYouMessage: String?
+    var accountReasons: [Int: String] = [:]
     if reading.decideAccount {
-      // Only here does the reader's own account pick apply.
+      // Only here does the reader's own account pick apply. A shortcut's rows
+      // that name no account take one from the clues around the text.
+      if reading.origin == .shortcut {
+        let skill = IntakeSkillStore.shared.skill
+        for index in extracted.indices where extracted[index].draft.accountID.isEmpty {
+          let source = index < sourceIndexes.count ? sourceIndexes[index] : 0
+          guard let pick = IntakeAccountClues.pick(
+            text: texts[source] ?? "",
+            draft: extracted[index].draft,
+            source: reading.sourceHint,
+            usualAccountID: reading.usualAccountID,
+            accounts: accounts,
+            notes: { skill.account($0)?.notes ?? "" },
+            history: model.transactions
+          ) else {
+            continue
+          }
+          SlipAccountPick.apply(pick.accountID, to: &extracted[index].draft)
+          accountReasons[index] = pick.reason
+        }
+      }
       if extracted.contains(where: { $0.draft.accountID.isEmpty }) {
         needsYouMessage = "Couldn’t tell which account this belongs to."
       }
@@ -682,6 +816,10 @@ final class IntakeCoordinator {
       hint: reading.hint,
       model: model
     )
+    var proposals = result.proposals
+    for (index, reason) in accountReasons where index < proposals.count {
+      proposals[index].reasons.append(reason)
+    }
     guard var final = readable(id) else {
       return
     }
@@ -689,7 +827,7 @@ final class IntakeCoordinator {
     final.extractionSourceIndexes = sourceIndexes
     final.fallbackExtractionIndexes = fallbackIndexes
     final.providerFailedExtractionIndexes = providerFailedIndexes
-    final.proposals = result.proposals
+    final.proposals = proposals
     final.duplicateCheckLimited = result.limited
     final.state = needsYouMessage == nil ? .proposed : .needsYou
     final.failureMessage = needsYouMessage
@@ -1724,5 +1862,107 @@ extension IntakeRuleContext {
       }
     }
     return context
+  }
+}
+
+/// The account for a shortcut's row that names none, from the clues around
+/// the text, most specific first. An account the text itself names was
+/// already applied by the reader and is never replaced.
+enum IntakeAccountClues {
+  struct Pick: Equatable {
+    var accountID: String
+    var reason: String
+  }
+
+  static func pick(
+    text: String,
+    draft: TransactionDraft,
+    source: String?,
+    usualAccountID: String?,
+    accounts: [Account],
+    notes: (String) -> String,
+    history: [Transaction]
+  ) -> Pick? {
+    let open = accounts.filter { !$0.closed && !$0.deleted && $0.id != draft.transferAccountID }
+    // An account the text names in full ("from GrabPay Wallet"). The line
+    // rules read no account, so this keeps what the text states first.
+    let named = open.filter { account in
+      let name = NSRegularExpression.escapedPattern(for: account.name.trimmingCharacters(in: .whitespaces))
+      return !name.isEmpty && text.range(of: "(?<![\\p{L}\\p{N}])\(name)(?![\\p{L}\\p{N}])", options: [.regularExpression, .caseInsensitive]) != nil
+    }
+    if named.count == 1 {
+      return Pick(accountID: named[0].id, reason: "Named in the text")
+    }
+    // Card or account digits in the text, matched against account names and
+    // the account notes in Skill & Memory.
+    for digits in cardDigits(in: text) {
+      let matching = open.filter { contains(digits, in: $0.name) || contains(digits, in: notes($0.id)) }
+      if matching.count == 1 {
+        return Pick(accountID: matching[0].id, reason: "Card ending \(digits) is \(matching[0].name)")
+      }
+    }
+    // The shortcut's source, when it names exactly one account ("DBS SMS").
+    if let source = source?.trimmingCharacters(in: .whitespacesAndNewlines), !source.isEmpty {
+      let words = significantWords(source)
+      if !words.isEmpty {
+        let matching = open.filter { !significantWords($0.name + " " + notes($0.id)).isDisjoint(with: words) }
+        if matching.count == 1 {
+          return Pick(accountID: matching[0].id, reason: "Account from the source \u{201C}\(source)\u{201D}")
+        }
+      }
+    }
+    if let usualAccountID, let account = open.first(where: { $0.id == usualAccountID }) {
+      return Pick(accountID: account.id, reason: "Usual account for this shortcut")
+    }
+    // The account this payee was paid from most recently.
+    let payee = draft.payeeName.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !payee.isEmpty || draft.payeeID != nil else {
+      return nil
+    }
+    let openIDs = Set(open.map(\.id))
+    let last = history.first { row in
+      guard !row.deleted, row.transferAccountID == nil, openIDs.contains(row.accountID) else {
+        return false
+      }
+      if let id = draft.payeeID, row.payeeID == id {
+        return true
+      }
+      return !payee.isEmpty && row.payeeName?.caseInsensitiveCompare(payee) == .orderedSame
+    }
+    guard let last, let account = open.first(where: { $0.id == last.accountID }) else {
+      return nil
+    }
+    return Pick(accountID: account.id, reason: "\(payee.isEmpty ? "This payee" : payee) was last paid from \(account.name)")
+  }
+
+  private static let cardDigitsPattern = try! NSRegularExpression(
+    pattern: #"(?:ending(?:\s+(?:in|with))?|ends(?:\s+(?:in|with))?|card(?:\s+no\.?)?|a/c(?:\s+no\.?)?|acct|account(?:\s+no\.?)?|(?<![A-Za-z])x+|\*+|\u2022+)\s*[-:#]?\s*(\d{4})(?!\d)"#,
+    options: [.caseInsensitive]
+  )
+
+  static func cardDigits(in text: String) -> [String] {
+    let range = NSRange(text.startIndex..., in: text)
+    var found: [String] = []
+    for match in cardDigitsPattern.matches(in: text, options: [], range: range) {
+      if let digits = Range(match.range(at: 1), in: text).map({ String(text[$0]) }), !found.contains(digits) {
+        found.append(digits)
+      }
+    }
+    return found
+  }
+
+  private static func contains(_ digits: String, in text: String) -> Bool {
+    text.range(of: "(?<!\\d)\(digits)(?!\\d)", options: .regularExpression) != nil
+  }
+
+  private static let genericWords: Set<String> = [
+    "sms", "text", "texts", "message", "messages", "imessage", "notification", "notifications", "alert", "alerts",
+    "app", "bank", "card", "cards", "credit", "debit", "from", "the", "and", "my", "account", "accounts",
+    "wallet", "pay", "payment", "payments", "email", "mail",
+  ]
+
+  private static func significantWords(_ text: String) -> Set<String> {
+    let words = text.lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init)
+    return Set(words.filter { $0.count >= 2 && !genericWords.contains($0) })
   }
 }

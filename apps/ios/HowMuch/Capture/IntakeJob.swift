@@ -15,6 +15,8 @@ enum IntakeOrigin: String, Codable, Equatable, Sendable {
   case shareSheet
   case appIntent
   case detectedScreenshot
+  /// Text from the Check Text for a Transaction shortcut action.
+  case shortcut
   /// An origin written by a newer build that this build does not know.
   case other
 
@@ -287,6 +289,10 @@ struct IntakeJob: Codable, Equatable, Identifiable, Sendable {
   var hint: IntakeHint
   var note: String?
   var contentHash: String?
+  /// Shortcut text only: where the shortcut says it came from ("DBS SMS"),
+  /// and the account to use when the text and that clue name none.
+  var sourceHint: String?
+  var usualAccountID: String?
   var state: IntakeJobState
   var failureMessage: String?
   var proposals: [IntakeProposal]
@@ -331,6 +337,8 @@ struct IntakeJob: Codable, Equatable, Identifiable, Sendable {
     hint: IntakeHint = .auto,
     note: String? = nil,
     contentHash: String? = nil,
+    sourceHint: String? = nil,
+    usualAccountID: String? = nil,
     state: IntakeJobState = .queued,
     failureMessage: String? = nil,
     proposals: [IntakeProposal] = [],
@@ -356,6 +364,8 @@ struct IntakeJob: Codable, Equatable, Identifiable, Sendable {
     self.hint = hint
     self.note = note
     self.contentHash = contentHash
+    self.sourceHint = sourceHint
+    self.usualAccountID = usualAccountID
     self.state = state
     self.failureMessage = failureMessage
     self.proposals = proposals
@@ -375,6 +385,7 @@ struct IntakeJob: Codable, Equatable, Identifiable, Sendable {
 
   private enum CodingKeys: String, CodingKey {
     case id, createdAt, origin, sourceFiles, accountID, decideAccount, hint, note, contentHash
+    case sourceHint, usualAccountID
     case state, failureMessage, proposals, extractions, extractionSourceIndexes, fallbackExtractionIndexes
     case providerFailedExtractionIndexes, waitingForAccounts
     case planID, connectionFingerprint, duplicateCheckLimited, applyStartedAt, appliedSummary, deferredToForeground, updatedAt
@@ -392,6 +403,8 @@ struct IntakeJob: Codable, Equatable, Identifiable, Sendable {
     hint = (try? container.decodeIfPresent(IntakeHint.self, forKey: .hint)) ?? .auto
     note = try container.decodeIfPresent(String.self, forKey: .note)
     contentHash = try container.decodeIfPresent(String.self, forKey: .contentHash)
+    sourceHint = try container.decodeIfPresent(String.self, forKey: .sourceHint)
+    usualAccountID = try container.decodeIfPresent(String.self, forKey: .usualAccountID)
     state = (try? container.decodeIfPresent(IntakeJobState.self, forKey: .state)) ?? .failed
     failureMessage = try container.decodeIfPresent(String.self, forKey: .failureMessage)
     proposals = (try? container.decodeIfPresent([Lossy<IntakeProposal>].self, forKey: .proposals))?
@@ -498,6 +511,14 @@ struct IntakeJob: Codable, Equatable, Identifiable, Sendable {
 
   /// "DBS Altitude screenshots", "2 screenshots", "PDF".
   func title(accountName: String?) -> String {
+    if origin == .shortcut {
+      // One alert is one row: its payee tells batches apart better than the source.
+      let payee = proposals.first?.draft.payeeName.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+      if !payee.isEmpty {
+        return payee
+      }
+      return sourceHint.map { "Text from \($0)" } ?? "Shortcut text"
+    }
     let (noun, count) = payloadNoun
     if let accountName, !accountName.isEmpty {
       return "\(accountName) \(noun)"

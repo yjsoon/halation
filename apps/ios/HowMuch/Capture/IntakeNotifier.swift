@@ -254,7 +254,11 @@ final class IntakeNotifier {
       userInfo["kind"] = Kind.needsYou
     default:
       content.title = Self.readyTitle
-      content.body = Self.readyBody(job, accountName: IntakeCoordinator.shared.accountName(for: job))
+      let shortcutSummary = job.origin == .shortcut
+        ? IntakeCoordinator.shared.shortcutSummary(job, currencyFormat: IntakeBackgroundRefresh.shared.model?.currencyFormat)
+        : nil
+      content.body = shortcutSummary
+        ?? Self.readyBody(job, accountName: IntakeCoordinator.shared.accountName(for: job))
       content.categoryIdentifier = Self.reviewCategory
       userInfo["kind"] = Kind.ready
     }

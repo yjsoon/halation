@@ -10,7 +10,7 @@ The iPhone tab bar is only ever three destinations plus one action: **Accounts**
 
 Pushed Assistant conversations hide the tab bar, which also hides Add. Native Back (AX or a real tap on the system control) pops to Assistant home, restores the tab bar and those controls, keeps the conversation session, and does not write the ledger. Hosted snapshot tests prove that same `navigationDestination` binding with `UINavigationController.popViewController(animated: false)`, not a synthesized Back tap. Quick Add’s modal and any `.blocksCapturePresentation()` sheet hide them too.
 
-The **Add Transaction** App Intent always opens the normal form, blank or prefilled from its structured parameters. **Add from Text** and **Add from Image** continue into conversational capture. No shortcut saves automatically, and remembered entry mode never changes these destinations.
+The **Add Transaction** App Intent always opens the normal form, blank or prefilled from its structured parameters. **Add from Text** and **Add from Image** continue into conversational capture. **Check Text for a Transaction** runs in the background and puts a transaction it reads in the **Inbox** (see [App Intents](app-intents.md#check-text-for-a-transaction)); text that is not a transaction leaves nothing. No shortcut saves automatically, and remembered entry mode never changes these destinations.
 
 ## Account origin
 
@@ -60,7 +60,7 @@ Today is the local calendar day, using recorded-spending reports and excluding u
 
 Show unavailable, downloading, and error states explicitly. Stop and Retry reuse the same frozen turn and reply slot. Later typed text is not swallowed. True unavailable status offers Add manually, not a fake fallback. There is no cloud or regex fallback for reading amounts. A Name / call it / rename line can still update an unsaved card’s payee when the model returns no spends. Simulator model unavailability is a validation limit. Tests may inject deterministic doubles. In-flight replies use typed waiting copy rather than a single frozen status line.
 
-Share to Halation Inbox is the one exception. When an external AI provider and key are saved in AI provider settings, it sends the document's text (read on device, never the image) to that provider first; if the provider fails, it reads on device instead, except in the background, where it waits for the app to open and tries the provider again. Without a provider it tries Apple Intelligence first. If that is unavailable or finds nothing, a deterministic on-device line reader (`IntakeLineParser`) reads bank, card and wallet lines. Those rows say "Read without Apple Intelligence", are capped at Likely and are never saved without review.
+Share to Halation Inbox is the one exception. When an external AI provider and key are saved in AI provider settings, it sends the document's text (read on device, never the image) to that provider first; if the provider fails, it reads on device instead, except in the background, where it waits for the app to open and tries the provider again. Without a provider it tries Apple Intelligence first. If that is unavailable or finds nothing, a deterministic on-device line reader (`IntakeLineParser`) reads bank, card and wallet lines, and one-sentence alerts such as a bank SMS (`SGD 12.50 … at GRAB*GRABFOOD`). Those rows say "Read without Apple Intelligence", are capped at Likely and are never saved without review.
 
 ## Skill & Memory
 

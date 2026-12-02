@@ -476,6 +476,58 @@ final class IntakeLineParserTests: XCTestCase {
     )
   }
 
+  // One-sentence alerts (bank SMS, wallet notifications) that a shortcut sends.
+  // Failure modes: a phone number or reference read as the amount, the owner's
+  // own card read as the payee, money received read as a spend, and an OTP,
+  // bill reminder or declined payment read as a transaction.
+  func testBankAndWalletAlertSentences() {
+    XCTAssertEqual(
+      extract("DBS Card Alert: A purchase of SGD 12.50 was made on your card ending 1234 on 05 Oct at GRAB*GRABFOOD. Not you? Call 1800 111 1111."),
+      [Row("GRABFOOD", "12.50", .outflow, "2026-10-05")]
+    )
+    XCTAssertEqual(
+      extract("UOB: You made a payment of SGD 45.00 at NTUC FAIRPRICE using card ending 5678 on 04/10/26."),
+      [Row("NTUC FAIRPRICE", "45.00", .outflow, "2026-10-04")]
+    )
+    XCTAssertEqual(
+      extract("You have received SGD 30.00 from TAN AH KOW via PayNow on 06 Oct 14:02."),
+      [Row("TAN AH KOW", "30.00", .inflow, "2026-10-06")]
+    )
+    XCTAssertEqual(extract("You paid $8.40 to Kopitiam Bedok"), [Row("Kopitiam Bedok", "8.40", .outflow, nil)])
+    XCTAssertEqual(
+      extract("Refund of S$19.90 from LAZADA has been credited to your card ending 1234."),
+      [Row("LAZADA", "19.90", .inflow, nil)]
+    )
+    XCTAssertEqual(
+      extract("""
+      Card transaction alert
+      Amount: SGD 6.80
+      Merchant: YA KUN KAYA TOAST
+      Your available balance is SGD 1,020.00.
+      """),
+      [Row("YA KUN KAYA TOAST", "6.80", .outflow, nil)]
+    )
+  }
+
+  func testAlertsThatAreNotTransactionsGiveNoRows() {
+    XCTAssertEqual(extract("Your OTP for a SGD 25.00 transaction at SHOPEE is 482913. Do not share it."), [])
+    XCTAssertEqual(extract("Your card ending 1234 statement balance of SGD 1,234.56 is due on 15 Oct."), [])
+    XCTAssertEqual(extract("Reminder: your payment of SGD 120.00 to SP GROUP is due on 15 Oct."), [])
+    XCTAssertEqual(extract("Your transaction of SGD 12.50 at ZARA was declined."), [])
+    XCTAssertEqual(extract("See you at 7pm at Maxwell!"), [])
+    XCTAssertTrue(IntakeLineParser.isClearlyNotATransaction("See you at seven at Maxwell!"))
+    XCTAssertTrue(IntakeLineParser.isClearlyNotATransaction("Your OTP is 482913. Do not share it with anyone."))
+    XCTAssertFalse(IntakeLineParser.isClearlyNotATransaction("Lunch at Maxwell 6.50"))
+    XCTAssertTrue(IntakeLineParser.isClearlyNotATransaction("Your transaction of SGD 12.50 at ZARA was declined."))
+    XCTAssertTrue(IntakeLineParser.isClearlyNotATransaction(
+      "Your card ending 1234 statement balance of SGD 1,234.56 is due on 15 Oct."
+    ))
+    // Money that moved stays, even beside a reminder.
+    XCTAssertFalse(IntakeLineParser.isClearlyNotATransaction(
+      "Payment of SGD 50.00 received with thanks. Your next bill is due on 15 Nov."
+    ))
+  }
+
   func testDottedShortDateIsADateNotAnAmount() {
     XCTAssertEqual(extract("05.10.26 GRAB 8.90"), [Row("GRAB", "8.90", .outflow, "2026-10-05")])
     XCTAssertEqual(extract("05.10.26\nGRAB -8.90"), [Row("GRAB", "8.90", .outflow, "2026-10-05")])
