@@ -2701,7 +2701,7 @@ struct RegisterRewardRow: View {
 
 extension View {
   /// Fetches the account's reward rows for its register, and again whenever
-  /// its transactions change, so a new transaction moves the limit without
+  /// the server's ledger moves, so a new transaction moves the limit without
   /// leaving the register.
   func loadsRegisterRewards(accountID: String) -> some View {
     modifier(RegisterRewardsLoader(accountID: accountID))
@@ -2721,11 +2721,17 @@ private struct RegisterRewardsLoader: ViewModifier {
     }
   }
 
+  /// The rows are the server's, so only a write the server has taken can move
+  /// them: one from here bumps the reports generation once it is sent, and
+  /// one from elsewhere moves the ledger cursor. Keying on the loaded rows
+  /// instead refetched on every older page and hashed them all on each render.
   private var fetchKey: String {
-    var hasher = Hasher()
-    for transaction in model.transactions where transaction.accountID == accountID {
-      hasher.combine(transaction)
-    }
-    return "\(model.settings.planID)|\(accountID)|\(model.rewardsRefreshGeneration)|\(hasher.finalize())"
+    [
+      model.settings.planID,
+      accountID,
+      String(model.rewardsRefreshGeneration),
+      String(model.reportsRefreshGeneration),
+      String(model.serverKnowledge ?? -1),
+    ].joined(separator: "|")
   }
 }

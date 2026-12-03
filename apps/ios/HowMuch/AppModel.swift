@@ -476,6 +476,11 @@ final class AppModel {
   /// Stores a fetch from `fetchRegisterRewards`. Separate so the register can
   /// wrap it in an animation and the List animates the rows in.
   func storeRegisterRewards(_ rewards: RegisterRewards, accountID: String) {
+    // Most accounts have no card. Storing their empty answer would still
+    // re-render the whole register, animated, for nothing on screen.
+    if rewards.rows.isEmpty, registerRewards(forAccount: accountID).rows.isEmpty {
+      return
+    }
     registerRewardsByAccount[accountID] = rewards
   }
 
