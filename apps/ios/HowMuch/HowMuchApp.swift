@@ -67,6 +67,42 @@ enum QuickAction {
   }
 }
 
+/// A hardware-keyboard command with no control on screen. The key is
+/// ignored while the window presents a sheet, alert or other modal, so it
+/// never acts on a screen the user cannot see.
+private struct KeyCommand: ViewModifier {
+  let title: String
+  let key: KeyEquivalent
+  let action: () -> Void
+
+  func body(content: Content) -> some View {
+    content.background {
+      Button(title) {
+        guard !Self.windowPresentsModal else { return }
+        action()
+      }
+      .keyboardShortcut(key, modifiers: .command)
+      .opacity(0)
+      .frame(width: 0, height: 0)
+      .accessibilityHidden(true)
+    }
+  }
+
+  private static var windowPresentsModal: Bool {
+    let keyWindow = UIApplication.shared.connectedScenes
+      .compactMap { $0 as? UIWindowScene }
+      .flatMap(\.windows)
+      .first(where: \.isKeyWindow)
+    return keyWindow?.rootViewController?.presentedViewController != nil
+  }
+}
+
+extension View {
+  func keyCommand(_ title: String, key: KeyEquivalent, action: @escaping () -> Void) -> some View {
+    modifier(KeyCommand(title: title, key: key, action: action))
+  }
+}
+
 enum HowMuchDeepLink: Equatable {
   case launch
   /// `howmuch://inbox`
@@ -160,6 +196,17 @@ private struct RootView: View {
     @Bindable var cardReminders = CardPaymentNotifier.shared
 
     RootTabView(chrome: chrome, usesSidebar: usesSidebar, workspace: workspace)
+      // ⌘N is the Add tab: the same form, filed against the visible register.
+      .keyCommand(CompactRootBar.action.title, key: "n") {
+        guard !model.isShowingWelcome else { return }
+        model.presentManualTransaction(origin: model.addTransactionsOrigin())
+      }
+      // Registers in other tabs and under pushed screens stay alive, so the
+      // root holds ⌘F for the one on screen. It stays mounted and enabled: a
+      // shortcut removed or disabled, then restored, stopped firing.
+      .keyCommand("Search Transactions", key: "f") {
+        chrome.registerSearch?()
+      }
       .onChange(of: usesSidebar, initial: true) { _, sidebar in
       if sidebar {
         chrome.adoptSidebarLayout()

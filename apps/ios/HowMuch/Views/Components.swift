@@ -786,7 +786,25 @@ final class RootChromeState {
   /// Set while a register is picking transactions: its total bar takes the
   /// tab row's place, so the tab bar, Add and Assistant step aside.
   var isSelectingTransactions = false
+  /// Search in each register on screen, newest last; ⌘F opens the last.
+  /// Tabs and pushed screens keep hidden registers alive, and a scope change
+  /// in place runs the new `onAppear` before the old `onDisappear`.
+  private var registerSearches: [(id: UUID, open: () -> Void)] = []
   private var overflowByTab: [AppTab: MoreDestination] = [:]
+
+  var registerSearch: (() -> Void)? {
+    registerSearches.last?.open
+  }
+
+  func beginRegisterSearch(id: UUID, open: @escaping () -> Void) {
+    registerSearches.append((id, open))
+  }
+
+  func endRegisterSearch(id: UUID) {
+    if let index = registerSearches.lastIndex(where: { $0.id == id }) {
+      registerSearches.remove(at: index)
+    }
+  }
 
   func overflow(on tab: AppTab) -> MoreDestination? {
     overflowByTab[tab]

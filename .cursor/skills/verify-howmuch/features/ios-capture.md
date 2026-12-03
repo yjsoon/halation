@@ -10,6 +10,7 @@ The existing Add Transaction sheet is the confirmation UI. Tab +, Duplicate for 
 - `capture-register` shows that row on Everyday Account after save.
 - `capture-duplicate` opens Duplicate for Today prefilled, keypad hidden when amount > 0, title still Add Transaction.
 - `capture-quick-action` opens a blank sheet from home-screen Quick Action **Add Expense**.
+- `capture-key-command` opens the same blank sheet with ⌘N on an iPad hardware keyboard, and does nothing while any sheet or alert is up.
 - `capture-edit-has-no-compose` on an existing row’s editor: title **Transaction**, no compose field (once compose exists on Add).
 
 ## How to get to it (user POV)
@@ -17,6 +18,7 @@ The existing Add Transaction sheet is the confirmation UI. Tab +, Duplicate for 
 - Tap the tab-row **Add Transaction** plus.
 - Long-press a register row → **Duplicate for Today**.
 - Long-press the HowMuch home-screen icon → **Add Expense**.
+- iPad with a hardware keyboard: press ⌘N.
 - After #98: a second present while the sheet is up replaces the form.
 
 ## Driving it with control-howmuch
@@ -36,6 +38,7 @@ Preconditions:
 - **HTTP match.** `control-howmuch http GET "/v1/plans/local-plan/transactions?since_date={today}&until_date={today}"` includes `payee_name` `Capture Toast Verify`, `account_id` `acct-everyday`, `amount` `-5400`.
 - **Duplicate.** Long-press that row. Choose `Duplicate for Today`. Title `Add Transaction`. Amount `5.40`, keypad **hidden**. Payee still `Capture Toast Verify`. Date is today. Do not Save; choose `Cancel`.
 - **Quick Action.** Close HowMuch to the home screen. Long-press the icon. Choose `Add Expense`. Blank Add Transaction (amount 0, keypad up). Cancel.
+- **Key command.** iPad Simulator, I/O > Keyboard > Connect Hardware Keyboard on. From the `Everyday Account` register press ⌘N: blank Add Transaction with Account `Everyday Account`. Type an amount, press ⌘N again: the amount stays (no new form). Cancel. Open the account editor from the register title, press ⌘N: nothing opens, then or after closing it.
 - **Proof.** Screenshot the open blank sheet with keypad (`artifacts/ios-capture/blank.png`), the saved Everyday Account row (`artifacts/ios-capture/saved.png`), and Duplicate with keypad hidden (`artifacts/ios-capture/duplicate.png`). Keep the HTTP JSON (`artifacts/ios-capture/transaction.json`).
 
 ## Gotchas

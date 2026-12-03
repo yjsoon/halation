@@ -280,6 +280,8 @@ struct RegisterView: View {
   /// `RegisterSearchDrawer`.
   @State private var showsSearch = false
   @State private var isSearchPresented = false
+  /// This register's place in `RootChromeState`'s ⌘F list while on screen.
+  @State private var searchKeyID = UUID()
   @State private var searchPage = RegisterSearchPage()
   @State private var unclearedOnly = false
   @State private var uncategorisedOnly = false
@@ -612,6 +614,10 @@ struct RegisterView: View {
       }
     }
     .onAppear {
+      chrome?.beginRegisterSearch(id: searchKeyID) {
+        showsSearch = true
+        isSearchPresented = true
+      }
       if let accountID = scope.accountID {
         model.beginFocusedRegisterAccount(accountID)
       }
@@ -622,6 +628,7 @@ struct RegisterView: View {
       model.closeUnapprovedQueue(viewer: previous)
     }
     .onDisappear {
+      chrome?.endRegisterSearch(id: searchKeyID)
       if let accountID = scope.accountID {
         model.endFocusedRegisterAccount(accountID)
       }
