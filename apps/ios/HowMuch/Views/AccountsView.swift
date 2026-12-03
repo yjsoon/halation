@@ -440,12 +440,16 @@ struct AccountsView: View {
           Label("New Account", systemImage: "plus")
         }
         .tint(Theme.accent)
-        if usesSplit {
-          DestinationsMenu {
+        DestinationsMenu {
+          // The Inbox band hides when nothing waits; this keeps import reachable.
+          Button {
+            pane = .intake
+          } label: {
+            Label("Inbox", systemImage: "tray.and.arrow.down")
+          }
+          if usesSplit {
             organiseActions
           }
-        } else {
-          DestinationsMenu()
         }
       }
     }

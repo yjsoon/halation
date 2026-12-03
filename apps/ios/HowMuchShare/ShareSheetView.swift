@@ -206,22 +206,10 @@ final class ShareSheetModel {
     if result.items.isEmpty {
       duplicate = nil
     } else {
-      var pending = IntakeHashIndex.Contents()
-      for entry in store.pendingEntries() {
-        let value = IntakeHashEntry(jobID: entry.id, sharedAt: entry.createdAt)
-        if let hash = entry.contentHash, !hash.isEmpty {
-          pending.content[hash] = value
-        }
-        for file in entry.sources {
-          if let hash = file.sha256, !hash.isEmpty {
-            pending.sources[hash] = value
-          }
-        }
-      }
       duplicate = hashIndex.lookup(
         contentHash: ShareItemLoader.contentHash(of: result.items),
         sourceHashes: result.items.map(\.sha256),
-        additional: pending
+        additional: IntakeHashIndex.Contents(pending: store.pendingEntries())
       )
     }
     phase = result.items.isEmpty ? .unsupported : .ready
@@ -245,26 +233,9 @@ final class ShareSheetModel {
   private func write(decide: Bool, accountID: String?, hint: IntakeHint, note: String) async {
     sendState = .sending
     let trimmed = note.trimmingCharacters(in: .whitespacesAndNewlines)
-    var counts: [InboxPayloadKind: Int] = [:]
-    let sources = items.map { item -> InboxFileSource in
-      let index = (counts[item.kind] ?? 0) + 1
-      counts[item.kind] = index
-      let base: String
-      switch item.kind {
-      case .image: base = "image"
-      case .pdf: base = "document"
-      case .text: base = "text"
-      }
-      return InboxFileSource(
-        filename: "\(base)-\(index).\(item.fileURL.pathExtension)",
-        kind: item.kind,
-        fileURL: item.fileURL,
-        sha256: item.sha256
-      )
-    }
     let job = InboxFileWrite(
       source: .shareSheet,
-      sources: sources,
+      sources: ShareItemLoader.inboxSources(for: items),
       accountID: accountID,
       decideAccount: decide,
       hint: hint,

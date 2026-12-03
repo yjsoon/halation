@@ -108,7 +108,7 @@ Pushed list titled **Inbox**. Sections in order: Needs you, Ready to review, Rea
 
 Row: thumbnail, source-derived title ("DBS screenshots", "UOB One statement · Sep", "Shopee order · from OpenClaw"), a status pill plus summary ("1 new · 1 fix · 1 already in", "Reading on this phone…"), time. Pills: Reading (grey, aura), Ready / Reconcile (indigo), Needs you (amber), Auto-saved (teal NEW), Applied (green tick), Failed (red).
 
-Swipe: Discard (confirm "Discard this batch? Nothing was saved."), Retry on Failed. Toolbar menu: Clear applied. Empty state: "Nothing waiting" / "Share a screenshot or statement to Halation and it will appear here." Offline footer: "Offline · 2 batches will process when connected".
+Swipe: Discard (confirm "Discard this batch? Nothing was saved."), Retry on Failed. Toolbar: **Import** (Choose File, Choose Photo) and a menu with Clear applied. Empty state: "Nothing waiting" / "Import a statement PDF, an image or a screenshot, or drop one here. It waits here for you to approve. You can also share one to Halation from another app." with **Choose File** and **Choose Photo** (the drop phrase on iPad only). On iPad a strip below a non-empty list takes dropped files. The Accounts More menu opens the Inbox even when it is empty. Offline footer: "Offline · 2 batches will process when connected".
 
 Accessibility: "DBS screenshots, ready to review, 1 new and 1 fix, 9:41".
 

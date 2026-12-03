@@ -30,6 +30,23 @@ struct IntakeHashIndex: Sendable {
   struct Contents: Codable, Equatable, Sendable {
     var content: [String: IntakeHashEntry] = [:]
     var sources: [String: IntakeHashEntry] = [:]
+
+    init() {}
+
+    /// Entries still in the inbox, not yet jobs, as `lookup`'s `additional`.
+    init(pending: [InboxItem]) {
+      for entry in pending {
+        let value = IntakeHashEntry(jobID: entry.id, sharedAt: entry.createdAt)
+        if let hash = entry.contentHash, !hash.isEmpty {
+          content[hash] = value
+        }
+        for file in entry.sources {
+          if let hash = file.sha256, !hash.isEmpty {
+            sources[hash] = value
+          }
+        }
+      }
+    }
   }
 
   let fileURL: URL

@@ -150,6 +150,8 @@
 		D40000000000000000000002 /* IntakeNotifier.swift in Sources */ = {isa = PBXBuildFile; fileRef = D40000000000000000000001 /* IntakeNotifier.swift */; };
 		D40000000000000000000004 /* IntakeHashIndex.swift in Sources */ = {isa = PBXBuildFile; fileRef = D40000000000000000000003 /* IntakeHashIndex.swift */; };
 		D40000000000000000000005 /* IntakeHashIndex.swift in Sources */ = {isa = PBXBuildFile; fileRef = D40000000000000000000003 /* IntakeHashIndex.swift */; };
+		F10000000000000000000002 /* InboxImport.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000001 /* InboxImport.swift */; };
+		F10000000000000000000003 /* ShareItemLoader.swift in Sources */ = {isa = PBXBuildFile; fileRef = A30000000000000000000023 /* ShareItemLoader.swift */; };
 		D20000000000000000000008 /* IntakeMatcher.swift in Sources */ = {isa = PBXBuildFile; fileRef = D20000000000000000000007 /* IntakeMatcher.swift */; };
 		D2000000000000000000000A /* IntakeCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = D20000000000000000000009 /* IntakeCoordinator.swift */; };
 		D20000000000000000000006 /* PayeeNames.swift in Sources */ = {isa = PBXBuildFile; fileRef = D20000000000000000000005 /* PayeeNames.swift */; };
@@ -337,6 +339,7 @@
 		D20000000000000000000003 /* IntakeJobStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IntakeJobStore.swift; sourceTree = "<group>"; };
 		D40000000000000000000001 /* IntakeNotifier.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IntakeNotifier.swift; sourceTree = "<group>"; };
 		D40000000000000000000003 /* IntakeHashIndex.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IntakeHashIndex.swift; sourceTree = "<group>"; };
+		F10000000000000000000001 /* InboxImport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InboxImport.swift; sourceTree = "<group>"; };
 		D20000000000000000000007 /* IntakeMatcher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IntakeMatcher.swift; sourceTree = "<group>"; };
 		D20000000000000000000009 /* IntakeCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IntakeCoordinator.swift; sourceTree = "<group>"; };
 		D20000000000000000000005 /* PayeeNames.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PayeeNames.swift; sourceTree = "<group>"; };
@@ -590,6 +593,7 @@
 				D20000000000000000000003 /* IntakeJobStore.swift */,
 				D40000000000000000000001 /* IntakeNotifier.swift */,
 				D40000000000000000000003 /* IntakeHashIndex.swift */,
+				F10000000000000000000001 /* InboxImport.swift */,
 				D20000000000000000000007 /* IntakeMatcher.swift */,
 				D20000000000000000000009 /* IntakeCoordinator.swift */,
 				D50000000000000000000001 /* IntakeSkill.swift */,
@@ -967,6 +971,8 @@
 				D20000000000000000000004 /* IntakeJobStore.swift in Sources */,
 				D40000000000000000000002 /* IntakeNotifier.swift in Sources */,
 				D40000000000000000000004 /* IntakeHashIndex.swift in Sources */,
+				F10000000000000000000002 /* InboxImport.swift in Sources */,
+				F10000000000000000000003 /* ShareItemLoader.swift in Sources */,
 				D20000000000000000000008 /* IntakeMatcher.swift in Sources */,
 				D2000000000000000000000A /* IntakeCoordinator.swift in Sources */,
 				D50000000000000000000002 /* IntakeSkill.swift in Sources */,

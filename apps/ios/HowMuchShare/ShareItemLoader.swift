@@ -36,17 +36,20 @@ final class ShareItemLoader {
   }
 
   func load(from inputItems: [NSExtensionItem], displayScale: CGFloat) async -> ShareLoadResult {
+    await load(providers: inputItems.flatMap { $0.attachments ?? [] }, displayScale: displayScale)
+  }
+
+  /// `includesText: false` takes only PDFs and images, as the app's own Inbox import does.
+  func load(providers: [NSItemProvider], includesText: Bool = true, displayScale: CGFloat) async -> ShareLoadResult {
     try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     let scale = displayScale.isFinite ? max(1, displayScale) : 2
     var items: [ShareLoadedItem] = []
     var unsupported = 0
-    for input in inputItems {
-      for provider in input.attachments ?? [] {
-        if let item = await loadItem(from: provider, scale: scale) {
-          items.append(item)
-        } else {
-          unsupported += 1
-        }
+    for provider in providers {
+      if let item = await loadItem(from: provider, includesText: includesText, scale: scale) {
+        items.append(item)
+      } else {
+        unsupported += 1
       }
     }
     return ShareLoadResult(items: items, unsupportedCount: unsupported)
@@ -62,7 +65,7 @@ final class ShareItemLoader {
     case failed
   }
 
-  private func loadItem(from provider: NSItemProvider, scale: CGFloat) async -> ShareLoadedItem? {
+  private func loadItem(from provider: NSItemProvider, includesText: Bool, scale: CGFloat) async -> ShareLoadedItem? {
     let pixels = ceil(thumbnailPoints * scale)
     let candidates: [(UTType, InboxPayloadKind, String)] = [
       (.pdf, .pdf, "pdf"),
@@ -86,7 +89,7 @@ final class ShareItemLoader {
         return nil
       }
     }
-    for type in [UTType.plainText, .utf8PlainText, .text] {
+    for type in [UTType.plainText, .utf8PlainText, .text] where includesText {
       guard provider.hasItemConformingToTypeIdentifier(type.identifier) else {
         continue
       }
@@ -277,6 +280,27 @@ final class ShareItemLoader {
       hasher.update(data: chunk)
     }
     return hasher.finalize().map { String(format: "%02x", $0) }.joined()
+  }
+
+  /// The job's files, named `image-1.jpg`, `document-1.pdf` and so on.
+  nonisolated static func inboxSources(for items: [ShareLoadedItem]) -> [InboxFileSource] {
+    var counts: [InboxPayloadKind: Int] = [:]
+    return items.map { item in
+      let index = (counts[item.kind] ?? 0) + 1
+      counts[item.kind] = index
+      let base: String
+      switch item.kind {
+      case .image: base = "image"
+      case .pdf: base = "document"
+      case .text: base = "text"
+      }
+      return InboxFileSource(
+        filename: "\(base)-\(index).\(item.fileURL.pathExtension)",
+        kind: item.kind,
+        fileURL: item.fileURL,
+        sha256: item.sha256
+      )
+    }
   }
 
   /// SHA-256 over the sorted per-source hashes, so source order does not matter.
