@@ -1,4 +1,4 @@
-import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { memo, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { Link, useLocation, useNavigate, useOutletContext, useSearchParams } from "react-router-dom";
 import { ApiError, api, BulkApprovalError, useApi } from "../api/client";
 import type {
@@ -73,6 +73,7 @@ import type { ShellOutletContext } from "../lib/use-as-of-today-balances";
 import { dateInRegisterWindow, isUpcomingRegisterDate, registerFetchUntilDate } from "../lib/register-current";
 import { bloomRows, postedRowDomId } from "../lib/halation-bloom";
 import { fillRegisterHorizon, REGISTER_PAGE_SIZE } from "../lib/register-horizon";
+import { useRegisterWindow } from "../lib/register-window";
 import {
   fieldsFromSchedule,
   matchesRegisterQuery,
@@ -679,7 +680,10 @@ export function TransactionsPage() {
     }
   };
 
-  useEffect(() => {
+  // A layout effect so the first page is requested before the badge and pill
+  // reads, which are ordinary effects: D1 answers one query at a time, and
+  // the rows matter more than the counts beside them.
+  useLayoutEffect(() => {
     let cancelled = false;
     const requestVersion = ++requestVersionRef.current;
     // Both captured before the first page is requested, never read again when
@@ -1989,6 +1993,31 @@ export function TransactionsPage() {
     approve: (id) => void approveMany([id]),
     confirm: (txn) => void confirmAmount(txn),
   };
+  // Only the rows near the viewport are in the DOM on long lists; the rest
+  // are spacer rows of the same height.
+  const [focusedRowId, setFocusedRowId] = useState<string | null>(null);
+  const windowItems = useMemo(
+    () => rows.map((txn) => ({ id: txn.id, lines: 1 + (txn.id === splitEditorId ? 0 : txn.subtransactions?.length ?? 0) })),
+    [rows, splitEditorId],
+  );
+  const windowPinned = useMemo(
+    () => [editingRowId, deepLinkedTransactionId, focusedRowId].filter((id): id is string => id !== null),
+    [deepLinkedTransactionId, editingRowId, focusedRowId],
+  );
+  const registerWindow = useRegisterWindow({
+    items: windowItems,
+    pinned: windowPinned,
+    measure: (id) => {
+      const posted = document.getElementById(registerRowDomId({ kind: "posted", transaction: { id } as Transaction }));
+      if (!posted) return null;
+      let height = posted.getBoundingClientRect().height;
+      // Split lines follow their parent row directly.
+      for (let next = posted.nextElementSibling; next?.id.startsWith(`${posted.id}-`); next = next.nextElementSibling) {
+        height += next.getBoundingClientRect().height;
+      }
+      return height;
+    },
+  });
   const lockedComposeAccount = selectedAccount && !selectedAccount.closed ? selectedAccount : null;
   const composeAccounts = useMemo(
     () => visibleAccounts.filter((account) => !account.closed),
@@ -2696,7 +2725,10 @@ export function TransactionsPage() {
                       <th className="register-status-heading">Cleared</th>
                     </tr>
                   </thead>
-                  <tbody>
+                  <tbody onFocusCapture={(event) => {
+                    const id = registerRowIdFromDom(event.target, rows);
+                    if (id) setFocusedRowId(id);
+                  }}>
                     {compose.status === "open" && (
                       <RegisterComposeRow
                         state={compose}
@@ -2766,8 +2798,17 @@ export function TransactionsPage() {
                         ]}
                       />
                     )}
-                    {rows.map((txn) => {
-                      const editing = rowEdit.status !== "idle" && rowId(rowEdit.row) === txn.id;
+                    {registerWindow.segments.map((segment) => segment.kind === "gap" ? (
+                      <tr
+                        key={segment.key}
+                        ref={segment.key === "gap-0" ? registerWindow.anchorRef : undefined}
+                        className="register-window-gap"
+                        aria-hidden="true"
+                      >
+                        <td colSpan={9} style={{ height: segment.height }} />
+                      </tr>
+                    ) : rows.slice(segment.start, segment.end).map((txn) => {
+                      const editing = editingRowId === txn.id;
                       const linked = deepLink.kind === "valid" && txn.id === deepLinkedTransactionId;
                       return (
                         <PostedRegisterRows
@@ -2789,7 +2830,7 @@ export function TransactionsPage() {
                           actions={rowActionsRef}
                         />
                       );
-                    })}
+                    }))}
                   </tbody>
                 </table>
                 {rows.length === 0 && !page.filling && !confirmationRowsPending && compose.status !== "open" && !showScheduledDisclosure && (
@@ -2832,8 +2873,16 @@ export function TransactionsPage() {
   );
 }
 
-// Every amount is in the plan's one currency (see `configureMoney`), so a
-// plain sum is safe.
+/** The transaction whose register row (or split line) holds `target`. */
+function registerRowIdFromDom(target: EventTarget, rows: readonly Transaction[]): string | null {
+  const row = (target as Partial<Element>).closest?.("tr[id^='register-row-']");
+  if (!row) return null;
+  return rows.find((txn) => {
+    const id = registerRowDomId({ kind: "posted", transaction: txn });
+    return row.id === id || row.id.startsWith(`${id}-`);
+  })?.id ?? null;
+}
+
 interface PostedRowActions {
   select(id: string, extend: boolean): void;
   remove(txn: Transaction): void;
@@ -2913,6 +2962,8 @@ const PostedRegisterRows = memo(function PostedRegisterRows({
   );
 });
 
+// Every amount is in the plan's one currency (see `configureMoney`), so a
+// plain sum is safe.
 function flowTotals(rows: ReadonlyArray<{ amount: number }>): { inflow: number; outflow: number; net: number } {
   return rows.reduce(
     (summary, txn) => {

@@ -2254,3 +2254,19 @@ button.estimate-mark:disabled {
 .register-first-account {
   margin-top: 16px;
 }
+
+/* Stand-ins for register rows outside the viewport (lib/register-window.ts).
+   Their height is exactly what the rows they replace measured, so they carry
+   no padding, border or hover of their own, at any width. */
+.register-table tbody tr.register-window-gap,
+.register-table tbody tr.register-window-gap:hover {
+  padding: 0;
+  margin: 0;
+  border: 0;
+  background: none;
+}
+
+.register-table tbody tr.register-window-gap > td {
+  padding: 0 !important;
+  border: 0 !important;
+}
