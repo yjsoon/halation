@@ -1292,6 +1292,7 @@ struct RegisterView: View {
       syncStatus: model.syncStatus(forTransactionID: transaction.id),
       isSelected: selection.map { $0[transaction.id] != nil }
     )
+    .equatable()
     // Selecting turns the row into a checkbox; row actions wait until Done.
     // A swipe right does what the status circle does. A row with no
     // leading action let the List treat the swipe as a tap and open it.
@@ -3016,7 +3017,10 @@ private struct PendingTransactionRow: View {
   }
 }
 
-struct TransactionRow: View {
+/// Equatable without its actions so a register pass that leaves the row's
+/// data alone skips it. The actions only reach the register's state and this
+/// row's transaction, which equality covers.
+struct TransactionRow: View, Equatable {
   let transaction: Transaction
   let showsAccount: Bool
   let currencyFormat: CurrencyFormat?
@@ -3028,6 +3032,15 @@ struct TransactionRow: View {
   /// Set in selection mode: whether this row is picked. A tap then toggles it.
   var isSelected: Bool? = nil
   @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+  static func == (lhs: TransactionRow, rhs: TransactionRow) -> Bool {
+    lhs.transaction == rhs.transaction
+      && lhs.showsAccount == rhs.showsAccount
+      && lhs.currencyFormat == rhs.currencyFormat
+      && lhs.isBusy == rhs.isBusy
+      && lhs.syncStatus == rhs.syncStatus
+      && lhs.isSelected == rhs.isSelected
+  }
 
   var body: some View {
     // Accessibility sizes put the amount under the payee so neither is cut.

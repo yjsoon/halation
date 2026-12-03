@@ -323,17 +323,39 @@ enum TypedNumber {
 enum LedgerDate {
   /// "Today", "Yesterday", or "Mon 8 Jun 2026" from an ISO `yyyy-MM-dd` string.
   static func friendlyString(fromISO isoDate: String) -> String {
-    guard let date = parser.date(from: isoDate) else {
-      return isoDate
+    let parsed: FriendlyDate
+    if let cached = friendlyCache.object(forKey: isoDate as NSString) {
+      parsed = cached
+    } else {
+      guard let date = parser.date(from: isoDate) else {
+        return isoDate
+      }
+      parsed = FriendlyDate(date: date, display: display.string(from: date))
+      friendlyCache.setObject(parsed, forKey: isoDate as NSString)
     }
-    if Calendar.current.isDateInToday(date) {
+    if Calendar.current.isDateInToday(parsed.date) {
       return "Today"
     }
-    if Calendar.current.isDateInYesterday(date) {
+    if Calendar.current.isDateInYesterday(parsed.date) {
       return "Yesterday"
     }
-    return display.string(from: date)
+    return parsed.display
   }
+
+  /// Every register render labels each date header, and parsing and
+  /// formatting the same dates again was a visible share of a save or sync.
+  /// Today and Yesterday are still decided on each call.
+  private final class FriendlyDate {
+    let date: Date
+    let display: String
+
+    init(date: Date, display: String) {
+      self.date = date
+      self.display = display
+    }
+  }
+
+  private static let friendlyCache = NSCache<NSString, FriendlyDate>()
 
   /// "30 Sep 2026" from an ISO date, for a date inside a sentence.
   static func shortDateString(fromISO isoDate: String) -> String {
