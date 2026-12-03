@@ -73,52 +73,51 @@ export function matchesRegisterQuery(query: RegisterQuery, fields: SearchableFie
   return fields.lines?.some((line) => amountMatches(amount, line.amountMilli)) === true;
 }
 
-export function transactionSearchSql(query: RegisterQuery): { sql: string; params: unknown[] } {
-  const params: unknown[] = [];
+/**
+ * The register search predicate over `transactions t`. It reads only columns
+ * of `t` held by `idx_transactions_plan_live_search` (migration 0027): a
+ * linked payee, category or account matches by id against the small set of
+ * names containing the needle, worked out once per statement, so the scan
+ * needs no join per row. A name snapshot counts only when the row has no id,
+ * which is what `ifnull(p.name, snapshot)` meant when the ids always resolve
+ * (foreign keys keep them resolving).
+ */
+export function transactionSearchSql(query: RegisterQuery, planId: string): { sql: string; params: unknown[] } {
   // SQLite's lower() (and D1's) folds ASCII letters only, so a needle lowered
   // here ("ōtsuka") never matched a stored non-ASCII capital ("Ōtsuka"), even
   // typed exactly. Also search the needle with only its ASCII letters folded.
   const asciiFolded = query.raw.replace(/[A-Z]+/g, (letters) => letters.toLowerCase());
   const needles = asciiFolded === query.text ? [query.text] : [query.text, asciiFolded];
-  const textParts = needles.flatMap((needle) => {
-    const search = textSearchParts(needle);
-    params.push(...search.params);
-    return search.parts;
-  });
-
-  const clauses = [`(${textParts.join(" OR ")})`];
-  if (query.amount) {
-    const parent = amountSql("t.amount_milli", query.amount);
-    const split = amountSql("s.amount_milli", query.amount);
-    clauses.push(`(${parent.sql})`);
-    clauses.push(
-      `EXISTS (SELECT 1 FROM subtransactions s WHERE s.transaction_id = t.id AND s.deleted = 0 AND (${split.sql}))`,
-    );
-    params.push(...parent.params, ...split.params);
-  }
-
-  return { sql: `(${clauses.join(" OR ")})`, params };
-}
-
-function textSearchParts(needle: string): { parts: string[]; params: unknown[] } {
-  const parts = [
-    "instr(lower(ifnull(p.name, ifnull(t.payee_name_snapshot, ''))), ?) > 0",
-    "instr(lower(ifnull(t.memo, '')), ?) > 0",
-    "instr(lower(ifnull(c.name, ifnull(t.category_name_snapshot, ''))), ?) > 0",
-    "instr(lower(a.name), ?) > 0",
-    `EXISTS (
-            SELECT 1 FROM subtransactions s
-            LEFT JOIN payees sp ON sp.id = s.payee_id
-            LEFT JOIN categories sc ON sc.id = s.category_id
-            WHERE s.transaction_id = t.id AND s.deleted = 0 AND (
-              instr(lower(ifnull(sp.name, ifnull(s.payee_name_snapshot, ''))), ?) > 0
-              OR instr(lower(ifnull(s.memo, '')), ?) > 0
-              OR instr(lower(ifnull(sc.name, ifnull(s.category_name_snapshot, ''))), ?) > 0
-            )
-          )`,
+  const params: unknown[] = [];
+  const named = (table: string) => {
+    params.push(planId, ...needles);
+    return `SELECT id FROM ${table} WHERE plan_id = ? AND (${needles.map(() => "instr(lower(name), ?) > 0").join(" OR ")})`;
+  };
+  const contains = (column: string) => {
+    params.push(...needles);
+    return `(${needles.map(() => `instr(lower(ifnull(${column}, '')), ?) > 0`).join(" OR ")})`;
+  };
+  const lineTests = (row: "t" | "s") => [
+    `${row}.payee_id IN (${named("payees")})`,
+    `(${row}.payee_id IS NULL AND ${contains(`${row}.payee_name_snapshot`)})`,
+    contains(`${row}.memo`),
+    `${row}.category_id IN (${named("categories")})`,
+    `(${row}.category_id IS NULL AND ${contains(`${row}.category_name_snapshot`)})`,
   ];
-  const placeholders = parts.reduce((count, part) => count + part.split("?").length - 1, 0);
-  return { parts, params: Array<unknown>(placeholders).fill(needle) };
+  const amountTest = (row: "t" | "s") => {
+    if (!query.amount) return [];
+    const amount = amountSql(`${row}.amount_milli`, query.amount);
+    params.push(...amount.params);
+    return [`(${amount.sql})`];
+  };
+
+  const parent = [...lineTests("t"), `t.account_id IN (${named("accounts")})`, ...amountTest("t")];
+  const split = [...lineTests("s"), ...amountTest("s")];
+  return {
+    sql: `(${parent.join(" OR ")}
+          OR t.id IN (SELECT s.transaction_id FROM subtransactions s WHERE s.deleted = 0 AND (${split.join(" OR ")})))`,
+    params,
+  };
 }
 
 function resolveMoneyFormat(format?: MoneyFormat | null): Required<Pick<MoneyFormat, "decimalDigits" | "decimalSeparator" | "groupSeparator" | "currencySymbol">> {

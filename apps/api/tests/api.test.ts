@@ -372,7 +372,7 @@ describe("YNAB-compatible API", () => {
       `EXPLAIN QUERY PLAN SELECT account_id, COUNT(*) AS usage_count FROM transactions
          WHERE plan_id = ? AND deleted = 0 AND date >= ? AND date <= ? GROUP BY account_id ORDER BY account_id`,
     ).all("plan-test", "2026-08-02", "2026-08-31") as Array<{ detail: string }>;
-    expect(plan.some((step) => step.detail.includes("SEARCH transactions USING INDEX idx_transactions_plan_live_register"))).toBeTrue();
+    expect(plan.some((step) => /SEARCH transactions USING (COVERING )?INDEX idx_transactions_plan_live_\w+ \(plan_id=\? AND date>\? AND date<\?\)/.test(step.detail))).toBeTrue();
   });
 
   test("reconciles only eligible cleared account rows with exact retry receipts", async () => {

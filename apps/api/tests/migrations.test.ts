@@ -36,10 +36,12 @@ describe("D1 schema", () => {
       expect(detail("SELECT MAX(date) FROM transactions WHERE account_id = 'a' AND deleted = 0 AND cleared = 'reconciled'")).toContain("idx_transactions_account_reconciled_date");
       expect(detail("SELECT id, name, transfer_account_id, deleted FROM payees WHERE plan_id = 'p' AND deleted = 0 ORDER BY name")).toContain("idx_payees_plan_live_name");
       // The aggregate triggers recompute one account-month on every ledger
-      // write, so that lookup must be a seek, never a scan.
+      // write, so that lookup must be a seek bounded by the month, never a
+      // scan. (Since 0027 it may seek the plan's month in the covering search
+      // index rather than the account's month in the account index.)
       expect(detail(`SELECT SUM(t.amount_milli) FROM transactions t
         WHERE t.plan_id = 'p' AND t.account_id = 'a' AND t.deleted = 0
-          AND t.date >= '2026-01-01' AND t.date < '2026-02-01'`)).toContain("idx_transactions_account_live_register");
+          AND t.date >= '2026-01-01' AND t.date < '2026-02-01'`)).toMatch(/SEARCH t USING (COVERING )?INDEX \w+ \(\w+=\? AND date>\? AND date<\?\)/);
     } finally {
       db.close();
     }

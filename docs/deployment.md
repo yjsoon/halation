@@ -88,6 +88,14 @@ environment `tk` in `wrangler.jsonc`:
   applies D1 migrations. If a release includes a migration, apply it manually
   (`wrangler d1 migrations apply DB --env tk --remote --profile tinkertanker`)
   before tagging, following the verification order in this document.
+- Migration `0027_transaction_search_index.sql` only adds a covering index
+  for register search. It is additive and safe on the running Worker; apply
+  it (after `scripts/backup-d1.sh`) before tagging the release that names it,
+  because register pages with a search query fail without it. Search matches
+  linked payee, category and account names by id, so it agrees with the older
+  search only while every id resolves. Foreign keys enforce that; this
+  read-only count should return 0:
+  `SELECT (SELECT count(*) FROM transactions t WHERE t.deleted = 0 AND ((t.payee_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM payees WHERE id = t.payee_id)) OR (t.category_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM categories WHERE id = t.category_id)) OR NOT EXISTS (SELECT 1 FROM accounts WHERE id = t.account_id))) + (SELECT count(*) FROM subtransactions s WHERE s.deleted = 0 AND ((s.payee_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM payees WHERE id = s.payee_id)) OR (s.category_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM categories WHERE id = s.category_id)))) AS dangling`.
 - Migration `0024_payee_history_index.sql` only adds an index, which both
   payee defaults lookups read. It is additive and safe on the running Worker;
   apply it (after `scripts/backup-d1.sh`) before tagging the release that

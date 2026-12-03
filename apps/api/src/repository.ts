@@ -695,24 +695,19 @@ export abstract class LedgerRepository {
     );
     const offset = Math.max(Math.floor(filters.offset ?? 0), 0);
     const built = await this.buildTransactionQuery(planId, filters, limit + 1, offset);
-    if (!built.subtransactions) throw new Error("Paged transaction query must carry its subtransaction statement");
 
-    // One round trip for the whole register page. D1 runs a batch as a single
-    // transaction, so the knowledge value, the page and its split lines all
-    // come from one snapshot: the page can never be labelled with a knowledge
-    // value from a write it does not contain.
-    const [knowledgeRows, rows, subtransactionRows] = await this.db.batchRead([
+    // One round trip and one statement for the whole register page. D1 runs a
+    // batch as a single transaction, so the knowledge value and the page (its
+    // split lines ride along as a JSON column) come from one snapshot: the
+    // page can never be labelled with a knowledge value from a write it does
+    // not contain.
+    const [knowledgeRows, rows] = await this.db.batchRead([
       { sql: SERVER_KNOWLEDGE_SQL, values: [planId] },
       { sql: built.sql, values: built.params },
-      { sql: built.subtransactions.sql, values: built.subtransactions.params },
     ]);
     if (!knowledgeRows?.[0]) throw new PlanNotFoundError();
 
-    const transactions = assembleTransactions(
-      rows ?? [],
-      subtransactionRows ?? [],
-      (row, subtransactions) => this.formatTransactionRow(row, subtransactions),
-    );
+    const transactions = (rows ?? []).map((row) => this.formatTransactionRow(row, pageSubtransactions(row)));
     const has_more = transactions.length > limit;
     return {
       transactions: has_more ? transactions.slice(0, limit) : transactions,
@@ -778,49 +773,48 @@ export abstract class LedgerRepository {
   }
 
   /**
-   * Builds the transaction list statement and, when the query is paged, a
-   * matching statement for the split lines of exactly that page. The second
-   * statement repeats the paged id subquery instead of binding the ids it
-   * returns, so both can travel in one batch without a round trip in between
-   * to learn the ids.
+   * Builds the transaction list statement. A paged statement also carries each
+   * row's live split lines as a JSON array (`subtransactions_json`), so the
+   * filter and search scan runs once per page instead of once for the rows and
+   * again for their split lines.
    */
   private async buildTransactionQuery(
     planId: string,
     filters: TransactionFilters,
     limit?: number,
     offset?: number,
-  ): Promise<{ sql: string; params: any[]; subtransactions: { sql: string; params: any[] } | null }> {
+  ): Promise<{ sql: string; params: any[] }> {
     const { clauses, params } = transactionFilterClauses(planId, filters);
+    const live = !filters.includeDeleted && filters.lastKnowledgeOfServer == null;
+    const query = filters.q
+      ? parseRegisterQuery(filters.q, (await this.getPlan(planId)).currency_format)
+      : null;
+    if (query) {
+      const search = transactionSearchSql(query, planId);
+      clauses.push(search.sql);
+      params.push(...search.params);
+    }
     // Without statistics the planner walks the whole register index to skip a
     // sort, reading every live row to find the few marked ones. The approval,
     // to-confirm and to-claim lists each have a partial index holding only
-    // their rows; it applies only to live rows, which is what these lists read.
-    const listIndex = filters.includeDeleted || filters.lastKnowledgeOfServer != null
+    // their rows. A search reads only columns the live search index holds, so
+    // it scans that index instead of every row. An account register walks its
+    // own index rather than the plan's. Each index holds live rows only, which
+    // is what these lists read, and SQLite refuses a hint it cannot use.
+    const pageIndex = !live
       ? undefined
-      : SHORT_LIST_INDEXES[filters.type ?? ""];
-    const pageTable = listIndex ? `transactions t INDEXED BY ${listIndex}` : "transactions t";
-    let pageFrom = `FROM ${pageTable}`;
-    if (filters.q) {
-      const plan = await this.getPlan(planId);
-      const query = parseRegisterQuery(filters.q, plan.currency_format);
-      if (query) {
-        const search = transactionSearchSql(query);
-        clauses.push(search.sql);
-        params.push(...search.params);
-        pageFrom = `FROM ${pageTable}
-           JOIN accounts a ON a.id = t.account_id
-           LEFT JOIN payees p ON p.id = t.payee_id
-           LEFT JOIN categories c ON c.id = t.category_id`;
-      }
-    }
+      : SHORT_LIST_INDEXES[filters.type ?? ""]
+        ?? (filters.accountId ? "idx_transactions_account_live_register" : undefined)
+        ?? (query ? "idx_transactions_plan_live_search" : undefined);
+    const pageTable = pageIndex ? `transactions t INDEXED BY ${pageIndex}` : "transactions t";
 
     const orderBy = "t.date DESC, t.created_at DESC, t.id DESC";
-    const listed = `SELECT
+    const listed = (extraColumns: string) => `SELECT
            t.*,
            a.name AS account_name,
            p.name AS payee_name,
            c.name AS category_name,
-           linked_sub.transaction_id AS parent_transaction_id
+           linked_sub.transaction_id AS parent_transaction_id${extraColumns}
          FROM transactions t
          JOIN accounts a ON a.id = t.account_id
          LEFT JOIN payees p ON p.id = t.payee_id
@@ -829,35 +823,25 @@ export abstract class LedgerRepository {
 
     if (limit == null) {
       return {
-        sql: `${listed}
+        sql: `${listed("")}
          WHERE ${clauses.join(" AND ")}
          ORDER BY ${orderBy}`,
         params,
-        subtransactions: null,
       };
     }
 
-    const pageIds = `SELECT t.id
-           ${pageFrom}
+    return {
+      sql: `${listed(`,
+           (${PAGE_SUBTRANSACTIONS_JSON_SQL}) AS subtransactions_json`)}
+         JOIN (
+           SELECT t.id
+           FROM ${pageTable}
            WHERE ${clauses.join(" AND ")}
            ORDER BY ${orderBy}
-         LIMIT ? OFFSET ?`;
-    const pageParams = [...params, limit, offset ?? 0];
-    return {
-      sql: `${listed}
-         JOIN (
-           ${pageIds}
+           LIMIT ? OFFSET ?
          ) page ON page.id = t.id
          ORDER BY ${orderBy}`,
-      params: pageParams,
-      subtransactions: {
-        sql: `${SUBTRANSACTION_SELECT_SQL}
-           WHERE st.deleted = 0 AND st.transaction_id IN (
-             ${pageIds}
-           )
-           ORDER BY st.transaction_id, st.created_at, st.id`,
-        params: [...pageParams],
-      },
+      params: [...params, limit, offset ?? 0],
     };
   }
 
@@ -2118,10 +2102,29 @@ const SUBTRANSACTION_SELECT_SQL = `SELECT
            LEFT JOIN categories c ON c.id = st.category_id`;
 
 /**
- * Joins transaction rows to their split lines. Pure: both row sets are already
- * in hand, so the same assembly serves the batched page and the chunked
- * fetch the unpaged list still uses.
+ * A page row's live split lines as one JSON array, holding the fields
+ * `formatTransactionRow` reads. `created_at` and `id` give the order, applied
+ * in `pageSubtransactions` because `json_group_array` keeps no promised order.
  */
+const PAGE_SUBTRANSACTIONS_JSON_SQL = `SELECT json_group_array(json_object(
+             'id', st.id, 'created_at', st.created_at, 'amount_milli', st.amount_milli, 'memo', st.memo,
+             'payee_id', st.payee_id, 'payee_name', sp.name, 'payee_name_snapshot', st.payee_name_snapshot,
+             'category_id', st.category_id, 'category_name', sc.name, 'category_name_snapshot', st.category_name_snapshot,
+             'transfer_account_id', st.transfer_account_id, 'transfer_transaction_id', st.transfer_transaction_id,
+             'deleted', st.deleted))
+           FROM subtransactions st
+           LEFT JOIN payees sp ON sp.id = st.payee_id
+           LEFT JOIN categories sc ON sc.id = st.category_id
+           WHERE st.transaction_id = t.id AND st.deleted = 0`;
+
+function pageSubtransactions(row: Row): Row[] {
+  const lines = JSON.parse(String(row.subtransactions_json ?? "[]")) as Row[];
+  // Code-unit order, the same as SQLite's default BINARY collation.
+  const compare = (x: unknown, y: unknown) => (String(x) < String(y) ? -1 : String(x) > String(y) ? 1 : 0);
+  return lines.sort((x, y) => compare(x.created_at, y.created_at) || compare(x.id, y.id));
+}
+
+/** Joins transaction rows to the split lines the unpaged list fetches in chunks. */
 function assembleTransactions(
   rows: Row[],
   subtransactionRows: Row[],
