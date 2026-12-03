@@ -791,7 +791,15 @@ export abstract class LedgerRepository {
     offset?: number,
   ): Promise<{ sql: string; params: any[]; subtransactions: { sql: string; params: any[] } | null }> {
     const { clauses, params } = transactionFilterClauses(planId, filters);
-    let pageFrom = "FROM transactions t";
+    // Without statistics the planner walks the whole register index to skip a
+    // sort, reading every live row to find the few marked ones. Each follow-up
+    // list has a partial index holding only its rows; it applies only to live
+    // rows, which is what these lists read.
+    const followUpIndex = filters.includeDeleted || filters.lastKnowledgeOfServer != null
+      ? undefined
+      : FOLLOW_UP_INDEXES[filters.type ?? ""];
+    const pageTable = followUpIndex ? `transactions t INDEXED BY ${followUpIndex}` : "transactions t";
+    let pageFrom = `FROM ${pageTable}`;
     if (filters.q) {
       const plan = await this.getPlan(planId);
       const query = parseRegisterQuery(filters.q, plan.currency_format);
@@ -799,7 +807,7 @@ export abstract class LedgerRepository {
         const search = transactionSearchSql(query);
         clauses.push(search.sql);
         params.push(...search.params);
-        pageFrom = `FROM transactions t
+        pageFrom = `FROM ${pageTable}
            JOIN accounts a ON a.id = t.account_id
            LEFT JOIN payees p ON p.id = t.payee_id
            LEFT JOIN categories c ON c.id = t.category_id`;
@@ -2015,6 +2023,10 @@ function transactionFilterClauses(planId: string, filters: Omit<TransactionFilte
 }
 
 const SERVER_KNOWLEDGE_SQL = "SELECT server_knowledge FROM plans WHERE id = ?";
+const FOLLOW_UP_INDEXES: Record<string, string> = {
+  [NEEDS_CONFIRMATION_TYPE]: "idx_transactions_plan_needs_confirmation",
+  [TO_CLAIM_TYPE]: "idx_transactions_plan_to_claim",
+};
 // `deleted = 0` is written literally so the partial index
 // `idx_transactions_plan_live_register` stays eligible for the window scan.
 const ACCOUNT_USAGE_SQL = `SELECT account_id, COUNT(*) AS usage_count

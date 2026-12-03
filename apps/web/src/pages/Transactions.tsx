@@ -1,4 +1,4 @@
-import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { Link, useLocation, useNavigate, useOutletContext, useSearchParams } from "react-router-dom";
 import { ApiError, api, BulkApprovalError, useApi } from "../api/client";
 import type {
@@ -107,6 +107,9 @@ import { RegisterScheduledDisclosure } from "../components/RegisterScheduledDisc
 
 /** The bulk Flag menu's "Remove flag" option; "" is its placeholder. */
 const NO_FLAG = "none";
+const IDLE_ROW_EDIT: RegisterRowEditSession = { status: "idle" };
+const NO_PAYEES: readonly Payee[] = [];
+const NO_FLAG_NAMES: Record<string, string> = {};
 
 // Older loads in a row that may list nothing in this view before the
 // register stops loading on its own and offers to search further back.
@@ -266,6 +269,8 @@ export function TransactionsPage() {
     if (rewardCards) rememberMastheads(planId, rewardCards);
   }, [planId, rewardCards]);
   const requestVersionRef = useRef(0);
+  /** The list key whose rows the register last started filling, so a refresh can tell itself from a new list. */
+  const shownListKeyRef = useRef<string | null>(null);
   const today = todayIso();
   const fetchUntilDate = registerFetchUntilDate(filters.to, today);
   const pageQuery = useMemo(
@@ -629,9 +634,11 @@ export function TransactionsPage() {
       : [];
   };
 
+  // The rows stay on screen while they are re-read; the fill below swaps in
+  // the fresh ones. `filling` keeps "Load older" out of reach meanwhile.
   const refreshFirstPage = () => {
     requestVersionRef.current += 1;
-    setPage({ transactions: [], hasMore: false, nextOffset: null, loading: true, filling: true, loadingMore: false, loaded: false, error: null });
+    setPage((current) => ({ ...current, filling: true, loadingMore: false, error: null }));
     setRefreshGeneration((generation) => generation + 1);
   };
 
@@ -684,11 +691,18 @@ export function TransactionsPage() {
     // same guarantee against a local write landing mid-fill.
     const knowledgeAtRequest = ledgerKnowledge;
     const epochAtRequest = currentCacheEpoch();
+    // A refresh of the list already on screen (after a write) seeds from the
+    // rows shown, with this session's patches applied, and replaces them only
+    // once the fill completes. Rebuilding from empty unmounted the whole table
+    // and rendered it again page by page.
+    const refreshing = shownListKeyRef.current === listKey;
+    shownListKeyRef.current = listKey;
     // Seeded rows render straight away: `loaded` is what puts the register on
     // screen instead of the loading panel. `filling` stays true, so the horizon
     // fill still owns the footer and "Load older" stays out of reach until the
     // real first page has replaced this one.
-    const seeded = seedRegisterRows();
+    const shown = refreshing ? patchedPage.filter((txn) => !txn.deleted) : [];
+    const seeded = shown.length > 0 ? shown : seedRegisterRows();
     setPage({
       transactions: seeded,
       hasMore: false,
@@ -704,7 +718,7 @@ export function TransactionsPage() {
       accountId: selectedAccountId,
       fetchPage: fetchTransactionPage,
       isCurrent: () => !cancelled && requestVersion === requestVersionRef.current,
-      onProgress: (update) => {
+      onProgress: shown.length > 0 ? undefined : (update) => {
         setPage({
           transactions: update.transactions,
           hasMore: update.hasMore,
@@ -1920,7 +1934,7 @@ export function TransactionsPage() {
   const rowSurface: RowEditSurface = {
     session: rowEdit,
     context: { writeLocked, mutatingId },
-    payees: payees.data ?? [],
+    payees: payees.data ?? NO_PAYEES,
     accounts,
     accountColumn: !selectedAccount,
     groups: orderedGroups,
@@ -1937,6 +1951,43 @@ export function TransactionsPage() {
       void commitRowEdit(options);
     },
     cancel: () => dispatchRowEdit({ type: "cancel" }),
+  };
+  // Every row but the one being edited gets this surface. It changes only with
+  // what an idle row reads, so a keystroke in the open row, or a late request
+  // landing, re-renders that row alone instead of the whole register.
+  const rowSurfaceRef = useRef(rowSurface);
+  rowSurfaceRef.current = rowSurface;
+  const idleRowSurface = useMemo<RowEditSurface>(() => ({
+    session: IDLE_ROW_EDIT,
+    context: { writeLocked, mutatingId },
+    payees: rowSurface.payees,
+    accounts,
+    accountColumn: !selectedAccount,
+    groups: orderedGroups,
+    begin: (action) => rowSurfaceRef.current.begin(action),
+    dispatch: (action) => rowSurfaceRef.current.dispatch(action),
+    commit: (options) => rowSurfaceRef.current.commit(options),
+    cancel: () => rowSurfaceRef.current.cancel(),
+  }), [accounts, mutatingId, orderedGroups, rowSurface.payees, selectedAccount, writeLocked]);
+  const flagNamesByAccountId = useMemo(
+    () => new Map(accounts.map((account) => [account.id, ledgerFlagNames(colourNamesByAccountId.get(account.id) ?? {})])),
+    [accounts, colourNamesByAccountId],
+  );
+  const rowActionsRef = useRef<PostedRowActions>(null!);
+  rowActionsRef.current = {
+    select: (id, extend) => {
+      const index = selectionRows.findIndex((row) => row.id === id);
+      if (index >= 0) dispatchSelection({ kind: extend ? "extend" : "toggle", index });
+    },
+    remove: (txn) => {
+      rowSurface.cancel();
+      setPendingDeletion(txn);
+      setMutationError(null);
+    },
+    duplicate: (txn) => duplicateFor(txn)?.(),
+    toggleCleared: (txn) => void toggleCleared(txn),
+    approve: (id) => void approveMany([id]),
+    confirm: (txn) => void confirmAmount(txn),
   };
   const lockedComposeAccount = selectedAccount && !selectedAccount.closed ? selectedAccount : null;
   const composeAccounts = useMemo(
@@ -2715,63 +2766,30 @@ export function TransactionsPage() {
                         ]}
                       />
                     )}
-                    {rows.flatMap((txn) => [
-                      <RegisterEditableRow
-                        key={txn.id}
-                        row={{ kind: "posted", transaction: txn }}
-                        surface={rowSurface}
-                        leading={!txn.deleted ? (
-                          <input
-                            type="checkbox"
-                            checked={selectedRowIdSet.has(txn.id)}
-                            onClick={(event) => {
-                              const index = selectionRows.findIndex((row) => row.id === txn.id);
-                              if (index >= 0) {
-                                dispatchSelection({
-                                  kind: event.shiftKey ? "extend" : "toggle",
-                                  index,
-                                });
-                              }
-                            }}
-                            onChange={() => {}}
-                            disabled={mutationBusy}
-                            aria-label={`Select ${txn.payee_name ?? (txn.transfer_account_id ? "transfer" : "transaction")} on ${formatDate(txn.date)}`}
-                          />
-                        ) : null}
-                        account={txn.account_name}
-                        onDelete={() => {
-                          rowSurface.cancel();
-                          setPendingDeletion(txn);
-                          setMutationError(null);
-                        }}
-                        onDuplicate={duplicateFor(txn)}
-                        status={(
-                          <ClearedStatus
-                            transaction={txn}
-                            busy={writeLocked || mutatingId === txn.id}
-                            onToggle={() => void toggleCleared(txn)}
-                            onApprove={() => void approveMany([txn.id])}
-                            approving={approvalSession.pending.has(txn.id)}
-                          />
-                        )}
-                        payeeExtra={<FlagTag colour={txn.flag_color} name={namedFlagLabel(colourNamesByAccountId.get(txn.account_id), txn.flag_color, txn.flag_name)} />}
-                        flagNames={ledgerFlagNames(colourNamesByAccountId.get(flagAccountId(txn)) ?? {})}
-                        onConfirm={() => void confirmAmount(txn)}
-                        confirming={writeLocked || mutatingId === txn.id}
-                        targeted={deepLink.kind === "valid" && deepLink.link.subtransactionId === null && txn.id === deepLinkedTransactionId}
-                      />,
-                      ...(txn.id === splitEditorId ? [] : txn.subtransactions ?? []).map((sub) => (
-                        <RegisterEditableRow
-                          key={sub.id}
-                          row={{ kind: "split-line", parent: txn, lineId: sub.id }}
-                          surface={rowSurface}
-                          leading={null}
-                          account={null}
-                          status={null}
-                          targeted={deepLink.kind === "valid" && deepLink.link.subtransactionId === sub.id && txn.id === deepLinkedTransactionId}
+                    {rows.map((txn) => {
+                      const editing = rowEdit.status !== "idle" && rowId(rowEdit.row) === txn.id;
+                      const linked = deepLink.kind === "valid" && txn.id === deepLinkedTransactionId;
+                      return (
+                        <PostedRegisterRows
+                          key={txn.id}
+                          txn={txn}
+                          surface={editing ? rowSurface : idleRowSurface}
+                          selected={selectedRowIdSet.has(txn.id)}
+                          selectDisabled={mutationBusy}
+                          busy={writeLocked || mutatingId === txn.id}
+                          approving={approvalSession.pending.has(txn.id)}
+                          flagLabel={namedFlagLabel(colourNamesByAccountId.get(txn.account_id), txn.flag_color, txn.flag_name)}
+                          flagNames={editing
+                            ? ledgerFlagNames(colourNamesByAccountId.get(flagAccountId(txn)) ?? {})
+                            : flagNamesByAccountId.get(txn.account_id) ?? NO_FLAG_NAMES}
+                          canDuplicate={duplicateFor(txn) !== undefined}
+                          splitOpen={txn.id === splitEditorId}
+                          targeted={linked && deepLink.link.subtransactionId === null}
+                          targetedLineId={linked ? deepLink.link.subtransactionId : null}
+                          actions={rowActionsRef}
                         />
-                      )),
-                    ])}
+                      );
+                    })}
                   </tbody>
                 </table>
                 {rows.length === 0 && !page.filling && !confirmationRowsPending && compose.status !== "open" && !showScheduledDisclosure && (
@@ -2816,6 +2834,85 @@ export function TransactionsPage() {
 
 // Every amount is in the plan's one currency (see `configureMoney`), so a
 // plain sum is safe.
+interface PostedRowActions {
+  select(id: string, extend: boolean): void;
+  remove(txn: Transaction): void;
+  duplicate(txn: Transaction): void;
+  toggleCleared(txn: Transaction): void;
+  approve(id: string): void;
+  confirm(txn: Transaction): void;
+}
+
+/**
+ * One posted row and its split lines. Memoised on plain values and the row's
+ * own transaction, with actions read through a ref, so the register re-renders
+ * only the rows whose data or state changed.
+ */
+const PostedRegisterRows = memo(function PostedRegisterRows({
+  txn, surface, selected, selectDisabled, busy, approving, flagLabel, flagNames, canDuplicate, splitOpen, targeted, targetedLineId, actions,
+}: {
+  txn: Transaction;
+  surface: RowEditSurface;
+  selected: boolean;
+  selectDisabled: boolean;
+  busy: boolean;
+  approving: boolean;
+  flagLabel: string | undefined;
+  flagNames: Record<string, string>;
+  canDuplicate: boolean;
+  splitOpen: boolean;
+  targeted: boolean;
+  targetedLineId: string | null;
+  actions: RefObject<PostedRowActions>;
+}) {
+  return (
+    <>
+      <RegisterEditableRow
+        row={{ kind: "posted", transaction: txn }}
+        surface={surface}
+        leading={!txn.deleted ? (
+          <input
+            type="checkbox"
+            checked={selected}
+            onClick={(event) => actions.current.select(txn.id, event.shiftKey)}
+            onChange={() => {}}
+            disabled={selectDisabled}
+            aria-label={`Select ${txn.payee_name ?? (txn.transfer_account_id ? "transfer" : "transaction")} on ${formatDate(txn.date)}`}
+          />
+        ) : null}
+        account={txn.account_name}
+        onDelete={() => actions.current.remove(txn)}
+        onDuplicate={canDuplicate ? () => actions.current.duplicate(txn) : undefined}
+        status={(
+          <ClearedStatus
+            transaction={txn}
+            busy={busy}
+            onToggle={() => actions.current.toggleCleared(txn)}
+            onApprove={() => actions.current.approve(txn.id)}
+            approving={approving}
+          />
+        )}
+        payeeExtra={<FlagTag colour={txn.flag_color} name={flagLabel} />}
+        flagNames={flagNames}
+        onConfirm={() => actions.current.confirm(txn)}
+        confirming={busy}
+        targeted={targeted}
+      />
+      {(splitOpen ? [] : txn.subtransactions ?? []).map((sub) => (
+        <RegisterEditableRow
+          key={sub.id}
+          row={{ kind: "split-line", parent: txn, lineId: sub.id }}
+          surface={surface}
+          leading={null}
+          account={null}
+          status={null}
+          targeted={targetedLineId === sub.id}
+        />
+      ))}
+    </>
+  );
+});
+
 function flowTotals(rows: ReadonlyArray<{ amount: number }>): { inflow: number; outflow: number; net: number } {
   return rows.reduce(
     (summary, txn) => {

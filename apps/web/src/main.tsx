@@ -31,7 +31,11 @@ const RewardsPage = lazy(() => import("./pages/Rewards").then((module) => ({ def
 const ScheduledTransactionsPage = lazy(() => import("./pages/ScheduledTransactions").then((module) => ({ default: module.ScheduledTransactionsPage })));
 const SettingsPage = lazy(() => import("./pages/Settings").then((module) => ({ default: module.SettingsPage })));
 const SpendingPage = lazy(() => import("./pages/Spending").then((module) => ({ default: module.SpendingPage })));
-const TransactionsPage = lazy(() => import("./pages/Transactions").then((module) => ({ default: module.TransactionsPage })));
+const loadTransactions = () => import("./pages/Transactions");
+const TransactionsPage = lazy(() => loadTransactions().then((module) => ({ default: module.TransactionsPage })));
+// The Ledger is the home page. Fetch its chunk alongside the session check
+// rather than after the plan has loaded, when the route first renders.
+if (location.pathname === "/" || location.pathname === "/transactions") void loadTransactions();
 
 function RouteFallback() {
   return <div className="boot-message">Loading…</div>;
