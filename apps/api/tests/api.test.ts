@@ -957,7 +957,7 @@ describe("YNAB-compatible API", () => {
       `EXPLAIN QUERY PLAN SELECT COUNT(*) AS count FROM transactions t
          WHERE t.plan_id = ? AND t.deleted = 0 AND t.approved = 0`,
     ).all("plan-test") as Array<{ detail: string }>;
-    expect(plan.some((step) => step.detail.includes("idx_transactions_plan_live_register"))).toBeTrue();
+    expect(plan.some((step) => step.detail.includes("idx_transactions_plan_unapproved"))).toBeTrue();
   });
 
     // limit/offset page a list; there is nothing to page here, so they are

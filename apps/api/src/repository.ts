@@ -729,9 +729,9 @@ export abstract class LedgerRepository {
    * whole queue just to render the "New" badge; this is the badge on its own.
    *
    * Counted in the same batch as the knowledge value, so the number and its
-   * label come from one snapshot and one round trip. No covering index carries
-   * `approved` today, so this still walks the plan's live rows -- but it walks
-   * them once, server-side, instead of shipping every row to the client.
+   * label come from one snapshot and one round trip. The partial index
+   * `idx_transactions_plan_unapproved` (migration 0026) covers it, so it reads
+   * only the rows awaiting approval.
    */
   async countUnapprovedTransactions(planId: string, filters: TransactionFilters = {}): Promise<UnapprovedCount> {
     return this.countTransactionsOfType(planId, filters, "unapproved");
@@ -792,13 +792,13 @@ export abstract class LedgerRepository {
   ): Promise<{ sql: string; params: any[]; subtransactions: { sql: string; params: any[] } | null }> {
     const { clauses, params } = transactionFilterClauses(planId, filters);
     // Without statistics the planner walks the whole register index to skip a
-    // sort, reading every live row to find the few marked ones. Each follow-up
-    // list has a partial index holding only its rows; it applies only to live
-    // rows, which is what these lists read.
-    const followUpIndex = filters.includeDeleted || filters.lastKnowledgeOfServer != null
+    // sort, reading every live row to find the few marked ones. The approval,
+    // to-confirm and to-claim lists each have a partial index holding only
+    // their rows; it applies only to live rows, which is what these lists read.
+    const listIndex = filters.includeDeleted || filters.lastKnowledgeOfServer != null
       ? undefined
-      : FOLLOW_UP_INDEXES[filters.type ?? ""];
-    const pageTable = followUpIndex ? `transactions t INDEXED BY ${followUpIndex}` : "transactions t";
+      : SHORT_LIST_INDEXES[filters.type ?? ""];
+    const pageTable = listIndex ? `transactions t INDEXED BY ${listIndex}` : "transactions t";
     let pageFrom = `FROM ${pageTable}`;
     if (filters.q) {
       const plan = await this.getPlan(planId);
@@ -2023,7 +2023,8 @@ function transactionFilterClauses(planId: string, filters: Omit<TransactionFilte
 }
 
 const SERVER_KNOWLEDGE_SQL = "SELECT server_knowledge FROM plans WHERE id = ?";
-const FOLLOW_UP_INDEXES: Record<string, string> = {
+const SHORT_LIST_INDEXES: Record<string, string> = {
+  unapproved: "idx_transactions_plan_unapproved",
   [NEEDS_CONFIRMATION_TYPE]: "idx_transactions_plan_needs_confirmation",
   [TO_CLAIM_TYPE]: "idx_transactions_plan_to_claim",
 };
