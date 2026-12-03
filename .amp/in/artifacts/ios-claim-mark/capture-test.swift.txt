@@ -1,0 +1,62 @@
+  // SCRATCH-BEGIN: follow-up mark captures, never committed.
+  func testScratchFollowUpMarkCaptures() async throws {
+    func seeded(_ id: String, _ amount: Int, _ payee: String, _ category: String?, _ extra: [String: Any]) -> [String: Any] {
+      var value = row(id: id, amount: amount, payee: payee)
+      if let category {
+        value["category_id"] = "cat-\(id)"
+        value["category_name"] = category
+      }
+      for (key, field) in extra { value[key] = field }
+      return value
+    }
+    server.seed(seeded("r1", -18_400, "Taxi", "Transport", ["claim_status": "to_claim", "memo": "Client visit"]))
+    server.seed(seeded("r2", -9_500, "Airport Coffee", "Dining", ["claim_status": "to_claim"]))
+    server.seed(seeded("r3", -412_000, "Conference Hotel", "Travel", ["claim_status": "claimed", "claimed_on": "2026-11-10", "memo": "Two nights"]))
+    server.seed(seeded("r4", -86_300, "Electricity Retailer", "Utilities", ["needs_confirmation": true, "memo": "Bill not out yet"]))
+    server.seed(seeded("r5", -64_200, "Team Lunch", "Dining", ["needs_confirmation": true, "claim_status": "to_claim", "memo": "Eight people"]))
+    server.seed(seeded("r6", -12_300, "Corner Grocer", "Groceries", ["memo": "Weekly shop"]))
+    server.seed(seeded("r7", -31_000, "Print Shop", "Office", ["claim_status": "to_claim", "flag_color": "red", "memo": "Workshop handouts for the long afternoon session"]))
+    server.seed(seeded("r8", -7_200, "Stationery Supplier With A Long Name", "Office", ["memo": "TODO: Markers"]))
+    let model = makeModel()
+    await load(model)
+    server.offline = true
+    var draft = newDraft(amount: 22_000, payee: "Train Ticket")
+    draft.claimStatus = "to_claim"
+    draft.needsConfirmation = true
+    try model.commit(draft)
+
+    let phase = (try? String(contentsOfFile: "/tmp/ios-claim-mark/phase", encoding: .utf8))?
+      .trimmingCharacters(in: .whitespacesAndNewlines) ?? "run"
+    let out = URL(fileURLWithPath: "/tmp/ios-claim-mark/\(phase)", isDirectory: true)
+    try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
+    let states: [(String, UIUserInterfaceStyle, DynamicTypeSize, CGFloat)] = [
+      ("light", .light, .large, 860),
+      ("dark", .dark, .large, 860),
+      ("light-xxxl", .light, .xxxLarge, 1_000),
+      ("light-ax2", .light, .accessibility2, 1_700),
+      ("light-tall", .light, .large, 1_180),
+      ("dark-tall", .dark, .large, 1_180),
+    ]
+    for (name, style, size, height) in states {
+      let surface = try XCTUnwrap(SnapshotSurface(
+        root: RegisterView(scope: .account("acct-a"))
+          .environment(model)
+          .environment(RootChromeState())
+          .environment(\.dynamicTypeSize, size),
+        size: CGSize(width: 390, height: height)
+      ))
+      surface.firstDescendant(UIView.self)?.window?.overrideUserInterfaceStyle = style
+      let visible = await surface.waitUntil(timeoutNanoseconds: 3_000_000_000) {
+        surface.accessibilityLabels().joined(separator: " | ").contains("Corner Grocer")
+      }
+      XCTAssertTrue(visible, "\(name): \(surface.accessibilityLabels())")
+      try? await Task.sleep(for: .milliseconds(400))
+      let image = surface.captureVisible()
+      try XCTUnwrap(image.pngData()).write(to: out.appendingPathComponent("\(name).png"))
+      try surface.accessibilityLabels().joined(separator: "\n")
+        .write(to: out.appendingPathComponent("\(name).labels.txt"), atomically: true, encoding: .utf8)
+      surface.detach()
+    }
+  }
+  // SCRATCH-END
+

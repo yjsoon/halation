@@ -262,6 +262,12 @@ extension Transaction {
     MemoClaim(status: claimStatus, memo: memo)
   }
 
+  /// The day `claim` was claimed, read from where the claim was: the stored
+  /// field, or the memo's `CLAIMED - YYYY-MM-DD:`.
+  var claimDay: String? {
+    claimStatus == nil ? MemoClaim.legacyWords(memo, withToCheck: false).claimedOn : claimedOn
+  }
+
   /// True when the row still needs a category: no category, not a transfer,
   /// and not a split (whose categories live on the subtransactions).
   var isUncategorised: Bool {
@@ -542,14 +548,14 @@ enum MemoClaim: String, Equatable {
   init?(status: String?, memo: String?) {
     if let status, let stored = MemoClaim(rawValue: status) {
       self = stored
-    } else if let legacy = Self.legacyWords(memo, withToCheck: false).claim {
+    } else if let memo, !memo.isEmpty, let legacy = Self.legacyWords(memo, withToCheck: false).claim {
       self = legacy
     } else {
       return nil
     }
   }
 
-  /// The memo without its claim words, for a row that shows the claim as a tag.
+  /// The memo without its claim words, for a row that shows the claim as a mark.
   static func displayText(_ memo: String) -> String {
     legacyWords(memo, withToCheck: false).text
   }
@@ -559,6 +565,14 @@ enum MemoClaim: String, Equatable {
     case .toClaim: "To claim"
     case .claimed: "Claimed"
     }
+  }
+
+  /// "Claimed 2 Jan 2026", or "Claimed" when the day is not known.
+  static func claimedLabel(_ isoDay: String?) -> String {
+    guard let isoDay, let day = Date(isoDateString: isoDay) else {
+      return "Claimed"
+    }
+    return "Claimed \(day.formatted(.dateTime.day().month(.abbreviated).year()))"
   }
 }
 

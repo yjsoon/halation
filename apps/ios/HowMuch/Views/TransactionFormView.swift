@@ -1028,20 +1028,12 @@ struct TransactionFormView: View {
       )
       .accessibilityHint("Marks a spend to claim back. The claims tool lists it until it is claimed.")
       if draft.claimStatus == MemoClaim.claimed.rawValue {
-        Text(Self.claimedLabel(draft.claimedOn))
+        Text(MemoClaim.claimedLabel(draft.claimedOn))
           .font(.footnote)
           .foregroundStyle(.secondary)
           .fixedSize()
       }
     }
-  }
-
-  /// "Claimed 2 Jan 2026", or "Claimed" when the day is not known.
-  static func claimedLabel(_ isoDay: String?) -> String {
-    guard let isoDay, let day = Date(isoDateString: isoDay) else {
-      return "Claimed"
-    }
-    return "Claimed \(day.formatted(.dateTime.day().month(.abbreviated).year()))"
   }
 
   private var splitToggleRow: some View {

@@ -72,42 +72,35 @@ struct FollowUpChip: View {
   }
 }
 
-/// The "To claim" or "Claimed" tag a register row shows in place of the
-/// memo's claim word.
-struct MemoClaimTag: View {
-  let claim: MemoClaim
+/// The memo line of a register row. A claim word an older client left at the
+/// start of the memo is not shown: the row's `ClaimMark` says it.
+struct RegisterMemoLine: View {
+  let memo: String
 
   var body: some View {
-    Text(claim.title)
-      .font(.caption2.weight(.semibold))
-      .padding(.horizontal, 6)
-      .padding(.vertical, 1)
-      .foregroundStyle(claim == .toClaim ? Theme.toClaim : Color.secondary)
-      .background(
-        Capsule().fill(claim == .toClaim ? Theme.toClaim.opacity(0.12) : Color.secondary.opacity(0.12))
-      )
+    let text = MemoClaim.displayText(memo)
+    if !text.isEmpty {
+      Text(text)
+        .font(.footnote)
+        .foregroundStyle(.secondary)
+        .lineLimit(2)
+    }
   }
 }
 
-/// The memo line of a register row, with the row's claim drawn as a tag.
-struct RegisterMemoLine: View {
-  let memo: String
-  var claimStatus: String? = nil
+/// The row's claim, a mark before the amount beside the estimate's ≈: the
+/// "To claim" chip's sheet, blue while to claim, faint and ticked once
+/// claimed. Web parity: `ClaimMark` in `FollowUpChips.tsx`.
+struct ClaimMark: View {
+  let claim: MemoClaim
+  /// The day a claimed row was claimed, when known.
+  var claimedOn: String? = nil
 
   var body: some View {
-    let claim = MemoClaim(status: claimStatus, memo: memo)
-    let text = claim == nil ? memo : MemoClaim.displayText(memo)
-    HStack(alignment: .firstTextBaseline, spacing: 6) {
-      if let claim {
-        MemoClaimTag(claim: claim)
-      }
-      if !text.isEmpty {
-        Text(text)
-          .font(.footnote)
-          .foregroundStyle(.secondary)
-          .lineLimit(2)
-      }
-    }
+    Image(systemName: claim == .toClaim ? "doc.text" : "checkmark.rectangle.portrait")
+      .font(.footnote.weight(.semibold))
+      .foregroundStyle(claim == .toClaim ? AnyShapeStyle(Theme.toClaim) : AnyShapeStyle(.tertiary))
+      .accessibilityLabel(claim == .toClaim ? claim.title : MemoClaim.claimedLabel(claimedOn))
   }
 }
 

@@ -106,6 +106,7 @@ enum Theme {
 
   /// "To claim" blue, the blue flag's hue.
   static let toClaim = Color.blue
+  static let toClaimWash = toClaim.opacity(0.1)
 
   static func flagColour(named name: String?) -> Color? {
     switch name {

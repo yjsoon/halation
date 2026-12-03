@@ -2891,36 +2891,51 @@ private struct PendingTransactionRow: View {
   let showsAccount: Bool
   let currencyFormat: CurrencyFormat?
   let onRejectedTap: () -> Void
+  @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
   var body: some View {
+    // As a sent row does: accessibility sizes put the amount and its marks
+    // under the payee, so neither is cut or broken across lines.
+    let stacks = dynamicTypeSize.isAccessibilitySize
+    let layout = stacks
+      ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+      : AnyLayout(HStackLayout(alignment: .center, spacing: 10))
     HStack(alignment: .center, spacing: 4) {
-      HStack(alignment: .center, spacing: 10) {
+      layout {
         VStack(alignment: .leading, spacing: 3) {
           Text(payeeDisplay)
             .font(.body.weight(.semibold))
             .foregroundStyle(Theme.textPrimary)
-            .lineLimit(1)
+            .lineLimit(stacks ? nil : 1)
           Text(detailLine)
             .font(.footnote)
             .foregroundStyle(row.categoryID == nil && row.splitLineCount == 0 ? AnyShapeStyle(Theme.uncategorised) : AnyShapeStyle(.secondary))
-            .lineLimit(1)
-          if !(row.memo ?? "").isEmpty || row.claimStatus != nil {
-            RegisterMemoLine(memo: row.memo ?? "", claimStatus: row.claimStatus)
+            .lineLimit(stacks ? nil : 1)
+          RegisterMemoLine(memo: row.memo ?? "")
+        }
+
+        if !stacks {
+          Spacer()
+        }
+
+        HStack(spacing: 4) {
+          if let claim = MemoClaim(status: row.claimStatus, memo: row.memo) {
+            ClaimMark(claim: claim)
           }
+          if row.isToConfirm {
+            EstimateMark()
+          }
+          Text(MoneyCodec.signedDisplayString(for: row.signedAmount, currencyFormat: currencyFormat))
+            .font(.subheadline.weight(.medium))
+            .monospacedDigit()
+            .foregroundStyle(Theme.registerAmountColour(row.signedAmount))
+            .lineLimit(1)
+            .minimumScaleFactor(stacks ? 0.5 : 1)
+            .fixedSize(horizontal: !stacks, vertical: false)
         }
-
-        Spacer()
-
-        if row.isToConfirm {
-          EstimateMark()
-        }
-        Text(MoneyCodec.signedDisplayString(for: row.signedAmount, currencyFormat: currencyFormat))
-          .font(.subheadline.weight(.medium))
-          .monospacedDigit()
-          .foregroundStyle(Theme.registerAmountColour(row.signedAmount))
       }
-      .contentShape(Rectangle())
       .frame(maxWidth: .infinity, alignment: .leading)
+      .contentShape(Rectangle())
       .onTapGesture {
         // Waiting or refused, an unsent row can be retried or discarded.
         if row.status != .sending {
@@ -3017,6 +3032,7 @@ struct TransactionRow: View {
   var body: some View {
     // Accessibility sizes put the amount under the payee so neither is cut.
     let stacks = dynamicTypeSize.isAccessibilitySize
+    let claim = transaction.claim
     HStack(alignment: .center, spacing: 4) {
       Button(action: onOpen) {
         HStack(alignment: .center, spacing: 10) {
@@ -3043,9 +3059,7 @@ struct TransactionRow: View {
                 .font(.footnote)
                 .foregroundStyle(transaction.isUncategorised ? AnyShapeStyle(Theme.uncategorised) : AnyShapeStyle(.secondary))
                 .lineLimit(stacks ? nil : 1)
-              if !(transaction.memo ?? "").isEmpty || transaction.claimStatus != nil {
-                RegisterMemoLine(memo: transaction.memo ?? "", claimStatus: transaction.claimStatus)
-              }
+              RegisterMemoLine(memo: transaction.memo ?? "")
             }
 
             if !stacks {
@@ -3054,6 +3068,9 @@ struct TransactionRow: View {
 
             HStack(spacing: 4) {
               syncGlyph
+              if let claim {
+                ClaimMark(claim: claim, claimedOn: transaction.claimDay)
+              }
               if transaction.isToConfirm {
                 EstimateMark()
               }
@@ -3087,9 +3104,17 @@ struct TransactionRow: View {
     .padding(.leading, 16)
     .padding(.trailing, isSelected == nil ? 8 : 16)
     .padding(.vertical, 10)
-    .background(transaction.isToConfirm ? Theme.toConfirmWash.opacity(0.45) : Color.clear)
+    .background(followUpWash(claim))
     .flagRail(Theme.flagColour(named: transaction.flagColor))
     .contentShape(Rectangle())
+  }
+
+  /// One wash a row: an estimate's amber, else a spend to claim's blue.
+  private func followUpWash(_ claim: MemoClaim?) -> Color {
+    if transaction.isToConfirm {
+      return Theme.toConfirmWash.opacity(0.45)
+    }
+    return claim == .toClaim ? Theme.toClaimWash : .clear
   }
 
   private var payeeDisplay: String {

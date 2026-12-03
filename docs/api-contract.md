@@ -706,8 +706,8 @@ on a personal card. It is `"to_claim"` until the claim is made, `"claimed"`
 afterwards, and `null` for an ordinary row. `claimed_on` is the day it was
 claimed (`YYYY-MM-DD`) or `null`; it is only kept while the row is
 `claimed`. Both are HowMuch fields, not part of the YNAB API. The web and iOS
-apps show a To claim or Claimed tag on these rows and can list them on their
-own.
+apps show a To claim or Claimed mark before the amount on these rows and can
+list them on their own.
 
 - Set `claim_status: "to_claim"` when the user says a spend is to be claimed
   or reimbursed. The claims tool lists those rows, and sets
