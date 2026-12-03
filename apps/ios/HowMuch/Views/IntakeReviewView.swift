@@ -30,6 +30,7 @@ struct IntakeReviewView: View {
   @State private var matchTarget: ProposalRef?
   /// The one rule offered after an approval, if a correction generalises.
   @State private var suggestion: IntakeRuleSuggestion?
+  @Namespace private var rotorNamespace
 
   private var coordinator: IntakeCoordinator { .shared }
 
@@ -314,6 +315,15 @@ struct IntakeReviewView: View {
             animate { reader.scrollTo(id, anchor: .center) }
             scrollRequest = nil
           }
+          // The rows the approval warning counts, so VoiceOver can jump to each.
+          .accessibilityRotor("Needs attention") {
+            ForEach(job.state == .proposed ? Self.needsAttention(in: job) : []) { proposal in
+              let payee = proposal.draft.payeeName.trimmingCharacters(in: .whitespacesAndNewlines)
+              AccessibilityRotorEntry(Text(payee.isEmpty ? "No payee" : payee), id: proposal.id, in: rotorNamespace) {
+                reader.scrollTo(proposal.id, anchor: .center)
+              }
+            }
+          }
           .safeAreaInset(edge: .bottom, spacing: 0) {
             if job.state == .proposed {
               actionBar(for: job)
@@ -435,6 +445,7 @@ struct IntakeReviewView: View {
       proposal: proposal,
       isReadOnly: !reviewable,
       isHighlighted: highlightedID == proposal.id,
+      rotorNamespace: rotorNamespace,
       existing: existingRow(for: proposal),
       accountCandidates: chips.account,
       categoryCandidates: chips.category,
@@ -624,7 +635,7 @@ struct IntakeReviewView: View {
     let actionable = job.proposals.filter { !$0.isApplied && $0.kind != .alreadyIn }
     let approvable = actionable.filter { !$0.isIncomplete }
     let ticked = approvable.filter(\.appliesOnApproval)
-    let blocked = actionable.filter { $0.isIncomplete && $0.decision != .rejected }.count
+    let blocked = Self.needsAttention(in: job).count
 
     let title: String
     if actionable.isEmpty {
@@ -672,6 +683,12 @@ struct IntakeReviewView: View {
     .padding(.top, 12)
     .padding(.bottom, 4)
     .background(.ultraThinMaterial)
+  }
+
+  /// Rows Approve will skip until they are fixed or skipped: incomplete,
+  /// unsaved, not already in and not turned down.
+  private static func needsAttention(in job: IntakeJob) -> [IntakeProposal] {
+    job.proposals.filter { !$0.isApplied && $0.kind != .alreadyIn && $0.isIncomplete && $0.decision != .rejected }
   }
 
   private func approve(_ job: IntakeJob) {

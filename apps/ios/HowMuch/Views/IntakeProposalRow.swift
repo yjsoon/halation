@@ -56,6 +56,8 @@ struct IntakeProposalRow: View {
   /// A row in a job that is not waiting for review, or already applied.
   var isReadOnly = false
   var isHighlighted = false
+  /// Where the review's Needs attention rotor finds this row.
+  let rotorNamespace: Namespace.ID
   /// The existing row this proposal targets or looks like, when it has been read.
   var existing: Transaction?
   var accountCandidates: [SlipCandidate] = []
@@ -99,6 +101,7 @@ struct IntakeProposalRow: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(spokenLabel)
         .accessibilityHint(isActionable ? "Opens the row to edit" : "")
+        .accessibilityRotorEntry(id: proposal.id, in: rotorNamespace)
         if !isAlreadyIn {
           Button(action: onWhy) {
             Image(systemName: "info.circle")
