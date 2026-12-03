@@ -177,9 +177,14 @@ struct AccountsView: View {
     }
     .onChange(of: model.accounts.map(\.id)) { _, _ in
       reconcilePane()
+      applyRestoredAccount()
     }
     .onChange(of: model.referencePhase) { _, _ in
       reconcilePane()
+      applyRestoredAccount()
+    }
+    .onChange(of: chrome?.restoredAccountID, initial: true) { _, _ in
+      applyRestoredAccount()
     }
     .onChange(of: chrome?.pendingIntakeDestination, initial: true) { _, route in
       guard let route else { return }
@@ -285,6 +290,18 @@ struct AccountsView: View {
       autoSelectedPane = next
     }
     pane = next
+  }
+
+  /// Reopens the register from before a relaunch once its account is known,
+  /// and drops the request once a fresh load shows the account is gone.
+  private func applyRestoredAccount() {
+    guard let id = chrome?.restoredAccountID else { return }
+    if knownAccountIDs.contains(id) {
+      chrome?.restoredAccountID = nil
+      pane = .account(id)
+    } else if model.referencePhase == .loaded, !model.referenceIsProvisional {
+      chrome?.restoredAccountID = nil
+    }
   }
 
   private func isShowing(_ candidate: AccountsPane) -> Bool {

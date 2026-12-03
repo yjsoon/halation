@@ -149,6 +149,8 @@ private struct RootView: View {
   @Environment(\.horizontalSizeClass) private var horizontalSizeClass
   @Environment(\.verticalSizeClass) private var verticalSizeClass
   @State private var chrome = RootChromeState()
+  @SceneStorage("howmuch.root.navigation") private var savedNavigation = ""
+  @State private var didRestoreNavigation = false
 
   var body: some View {
     @Bindable var model = model
@@ -231,7 +233,13 @@ private struct RootView: View {
       cardReminders.pendingAccountID = nil
       chrome.showAccount(accountID)
     }
+    .onChange(of: currentNavigation) { _, memory in
+      if didRestoreNavigation {
+        savedNavigation = memory?.encoded ?? ""
+      }
+    }
     .onAppear {
+      restoreNavigation()
       consumePendingCapture()
       enqueueInboxIfNeeded(force: false)
       ScreenshotOfferController.shared.startIfNeeded()
@@ -306,6 +314,36 @@ private struct RootView: View {
       horizontalSizeClass: horizontalSizeClass,
       verticalSizeClass: verticalSizeClass
     )
+  }
+
+  private var currentNavigation: RootNavigationMemory? {
+    guard model.settings.isAuthenticated else {
+      return nil
+    }
+    return RootNavigationMemory(
+      scope: model.settings.connectionFingerprint,
+      tab: chrome.restorableTab,
+      barTab: chrome.compactBarTab,
+      accountID: chrome.restorableAccountID
+    )
+  }
+
+  /// Reopens this window's last tab and register once per launch. Another
+  /// connection or plan starts at Accounts, and so does a launch from the Add
+  /// Expense shortcut; notification and link routes win over the restore.
+  private func restoreNavigation() {
+    guard !didRestoreNavigation else {
+      return
+    }
+    didRestoreNavigation = true
+    guard model.settings.isAuthenticated,
+      CaptureRouter.shared.pending == nil,
+      let memory = RootNavigationMemory(encoded: savedNavigation),
+      memory.scope == model.settings.connectionFingerprint
+    else {
+      return
+    }
+    chrome.restore(memory, usesSidebar: usesSidebar)
   }
 
   private func consumePendingCapture() {

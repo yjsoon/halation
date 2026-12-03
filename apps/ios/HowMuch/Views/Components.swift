@@ -511,7 +511,7 @@ struct PeriodStepper: View {
   }
 }
 
-enum AppTab: Hashable, CaseIterable {
+enum AppTab: String, Codable, Hashable, CaseIterable {
   case accounts
   case rewards
   case reflect
@@ -748,6 +748,37 @@ struct RootSaveToastOverlay: View {
   }
 }
 
+/// Where a window was, kept in its scene storage so a relaunch after iOS
+/// terminated Halation reopens there. Navigation identifiers only, scoped to
+/// the connection and plan that were showing.
+struct RootNavigationMemory: Codable, Equatable {
+  var scope: String
+  var tab: AppTab
+  /// The tab bar's tab under an iPhone More destination such as Assistant.
+  var barTab: AppTab
+  var accountID: String?
+
+  init(scope: String, tab: AppTab, barTab: AppTab, accountID: String?) {
+    self.scope = scope
+    self.tab = tab
+    self.barTab = barTab
+    self.accountID = accountID
+  }
+
+  init?(encoded: String) {
+    guard let data = encoded.data(using: .utf8),
+      let memory = try? JSONDecoder().decode(Self.self, from: data)
+    else {
+      return nil
+    }
+    self = memory
+  }
+
+  var encoded: String {
+    (try? JSONEncoder().encode(self)).flatMap { String(data: $0, encoding: .utf8) } ?? ""
+  }
+}
+
 @MainActor
 @Observable
 final class RootChromeState {
@@ -788,14 +819,51 @@ final class RootChromeState {
   var pendingAccountID: String?
   /// An Inbox notification tap or link; Accounts consumes it.
   var pendingIntakeDestination: IntakeDestination?
+  /// The register to reopen after a relaunch, held until the accounts are
+  /// known. Accounts consumes it, or drops it when the account is gone.
+  var restoredAccountID: String?
+  /// A notification, reminder or link has routed this launch, so a later
+  /// restore must not replace where it went.
+  private var hasExplicitRoute = false
+
+  /// The tab to remember: an open More destination counts as its tab, so
+  /// Assistant comes back whichever layout the next launch uses.
+  var restorableTab: AppTab {
+    overflow(on: tab)?.tab ?? tab
+  }
+
+  var restorableAccountID: String? {
+    if case .account(let id) = accountsPane {
+      return id
+    }
+    return restoredAccountID
+  }
+
+  func restore(_ memory: RootNavigationMemory, usesSidebar: Bool) {
+    guard !hasExplicitRoute else {
+      return
+    }
+    tab = memory.barTab
+    tab = memory.tab
+    if usesSidebar {
+      adoptSidebarLayout()
+    } else {
+      adoptCompactLayout()
+    }
+    restoredAccountID = memory.accountID
+  }
 
   func showIntake(_ route: IntakeDestination) {
+    hasExplicitRoute = true
+    restoredAccountID = nil
     overflowByTab[.accounts] = nil
     pendingIntakeDestination = route
     tab = .accounts
   }
 
   func showAccount(_ accountID: String) {
+    hasExplicitRoute = true
+    restoredAccountID = nil
     overflowByTab[.accounts] = nil
     pendingAccountID = accountID
     tab = .accounts
