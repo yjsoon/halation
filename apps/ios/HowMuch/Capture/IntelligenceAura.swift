@@ -1,16 +1,19 @@
 import SwiftUI
 
 /// Apple Intelligence-style wait: a slow mesh wash and a breathing glow.
-/// No sparkles, no badge. Honours Reduce Motion with a still mesh.
+/// No sparkles, no badge. Holds a still mesh under Reduce Motion or Low Power Mode.
 struct IntelligenceAura: View {
   var intensity: Double = 1
 
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @Environment(\.colorScheme) private var colorScheme
+  @State private var lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
+
+  private var still: Bool { reduceMotion || lowPower }
 
   var body: some View {
     Group {
-      if reduceMotion {
+      if still {
         mesh(at: 0)
       } else {
         TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: false)) { timeline in
@@ -21,6 +24,7 @@ struct IntelligenceAura: View {
     .opacity(intensity)
     .allowsHitTesting(false)
     .accessibilityHidden(true)
+    .trackingLowPowerMode($lowPower)
   }
 
   private func mesh(at time: TimeInterval) -> some View {
@@ -41,7 +45,7 @@ struct IntelligenceAura: View {
         startRadius: 20,
         endRadius: 280
       )
-      .scaleEffect(reduceMotion ? 1 : 1 + 0.06 * sin(time * 0.9))
+      .scaleEffect(still ? 1 : 1 + 0.06 * sin(time * 0.9))
     }
   }
 
@@ -126,10 +130,13 @@ private extension Color {
 
 struct IntelligenceHalo: View {
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @State private var lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
+
+  private var still: Bool { reduceMotion || lowPower }
 
   var body: some View {
-    TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: reduceMotion)) { timeline in
-      let t = reduceMotion ? 0 : timeline.date.timeIntervalSinceReferenceDate
+    TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: still)) { timeline in
+      let t = still ? 0 : timeline.date.timeIntervalSinceReferenceDate
       AngularGradient(
         colors: [
           Color(red: 0.98, green: 0.48, blue: 0.72),
@@ -144,5 +151,18 @@ struct IntelligenceHalo: View {
     }
     .allowsHitTesting(false)
     .accessibilityHidden(true)
+    .trackingLowPowerMode($lowPower)
+  }
+}
+
+private extension View {
+  /// Follows Low Power Mode while the view is on screen.
+  func trackingLowPowerMode(_ isOn: Binding<Bool>) -> some View {
+    task {
+      isOn.wrappedValue = ProcessInfo.processInfo.isLowPowerModeEnabled
+      for await _ in NotificationCenter.default.notifications(named: .NSProcessInfoPowerStateDidChange) {
+        isOn.wrappedValue = ProcessInfo.processInfo.isLowPowerModeEnabled
+      }
+    }
   }
 }
