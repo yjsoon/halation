@@ -756,7 +756,7 @@ struct AccountsView: View {
           }
         }
       }
-      Button("Groups") {
+      Button("Groups…") {
         presentedSheet = .memberships(account.id)
       }
       Button("Edit Account") {
@@ -771,7 +771,7 @@ struct AccountsView: View {
           }
         }
       }
-      Button("Groups") {
+      Button("Groups…") {
         presentedSheet = .memberships(account.id)
       }
       Button("Edit Account") {
