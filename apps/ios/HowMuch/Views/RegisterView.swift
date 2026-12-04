@@ -317,6 +317,7 @@ struct RegisterView: View {
   @State private var mastheadMetrics = RegisterMastheadMetrics()
   @Environment(\.dynamicTypeSize) private var mastheadTypeSize
   @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+  @State private var isNarrow = false
   @Environment(RootChromeState.self) private var chrome: RootChromeState?
 
   init(
@@ -429,6 +430,7 @@ struct RegisterView: View {
     // what is going on; a title between them got clipped.
     .navigationTitle(selection == nil ? title : "")
     .navigationBarTitleDisplayMode(.inline)
+    .onGeometryChange(for: Bool.self) { $0.size.width < 380 } action: { isNarrow = $0 }
     .toolbar {
       if selection == nil, !usesUIKitBar, let account = scopedAccount {
         ToolbarItem(placement: .principal) {
@@ -436,7 +438,11 @@ struct RegisterView: View {
             editingAccount = account
           } label: {
             HStack(spacing: 6) {
-              Text(account.displayIcon)
+              // A narrow window (iPhone SE, iPad beside another app) gives the name the icon's room,
+              // for every account, so titles do not differ by name length.
+              if !isNarrow {
+                Text(account.displayIcon)
+              }
               Text(account.name)
                 .font(.headline)
                 .lineLimit(1)
@@ -3305,7 +3311,7 @@ extension RegisterView {
   fileprivate func uikitBar(_ counts: RegisterFilterCounts) -> RegisterBarItems {
     var bar = RegisterBarItems()
     if let account = scopedAccount {
-      bar.accountTitle = "\(account.displayIcon) \(account.name)"
+      bar.accountTitle = isNarrow ? account.name : "\(account.displayIcon) \(account.name)"
       bar.openAccount = { editingAccount = account }
     }
     bar.showsSelect = horizontalSizeClass == .regular
