@@ -31,3 +31,23 @@ Thread: https://ampcode.com/threads/T-01a1f3cf-8128-710e-a8ba-2186e0e57d4f. It r
 - iPhone 18 Pro, portrait, `large`: the same groups. Nothing new.
 - iPhone SE, landscape, `large` and largest size: Accounts, Scheduled, Schedule payment, New, Add Transaction, Rewards and an open card, Insights, Spending Breakdown, Settings, Assistant. Nothing cut or covered beyond the portrait items. The register tour missed Platinum Cashback Card (the scroll did not reach it), so a register in SE landscape is not checked.
 - VoiceOver, iPhone 18 Pro, `large`, by the accessibility tree (no VoiceOver run): Accounts, Scheduled, a register, New, Add Transaction, Rewards, Insights, Spending Breakdown, Settings, Assistant, Conversation. Unlabelled controls found: the month arrows and the memo field (fixed). The other unlabelled nodes are system children of labelled menus and switches ("Organise accounts", "Options for …", "Cards, Featured", the switches in Settings and the form), which VoiceOver reads by their parent.
+
+## Round 2, 4 Dec: YJ's held decisions
+
+YJ decided the nine held findings and asked for the recommended fixes. This round builds the seven that change something; 2IP-12 stays as it is.
+
+- Base: `origin/main` `d29a44c7`. Same Mac setup on Xcode 27.3 with iOS 27.2 simulators (iPhone 18 Pro, iPhone SE, iPad mini A20 Pro). New disposable stack, seeded with `../kit/seed-audit.ts`. Travel Card got one synthetic red-flagged $250.00 spend dated 2 Dec, so its minimum is met.
+- After: build of the branch, signed in on each simulator, at `large` and light appearance.
+
+| Finding | Device and state | Before | After |
+| --- | --- | --- | --- |
+| IP-17 | 18 Pro, Everyday Account register | `Button 'Not reconciled yet'` | `Button 'Not reconciled' [16,167,83,14]`, the same words as the sunrise header |
+| IP-19 | 18 Pro, Accounts > Scheduled | `Refresh scheduled transactions` and `Add scheduled transaction` in the bar | only `Add scheduled transaction [346,66,36,36]`; pull to refresh unchanged |
+| 2PD-13 | 18 Pro, long press Everyday Account | "Groups" | `Button 'Groups…' [76,494,250,42]` |
+| 2IP-08 | iPhone SE, New register | title "…" beside "Approve all (2)" | `Heading 'New' [72,32,36,21]` beside `Button 'Approve all' [142,24,102,36]` |
+| IP-18 | 18 Pro, Accounts > + | ✕ and ✓ icons | `Button 'Cancel' [20,82,78,36]`, `Button 'Save' [320,82,62,36]` (dimmed until a name is typed) |
+| 2PD-08 | iPhone SE, Travel Card register | "💳 Travel Card" title | title "Travel Card" `[72,32,112,20]`, no icon. The 18 Pro (402pt) keeps the icon. The UIKit bar behind the Experimental switch follows the same rule |
+| 2PD-05 | iPad mini, portrait, sidebar hidden, Rewards | card 640pt wide in a 756pt board | `Button 'Travel Card' [0,190,756,82]`, the board's width. Accessibility sizes and phones keep their caps |
+| 2PD-07 | unit test | `testLedgerLoadDuringHorizonFillStillEndsTheFill` failed: "the parked fill must end once its response lands" | passes; `NarrowRefreshTests` and `RegisterApprovalTests` 20 tests, 0 failures |
+
+2PD-07's cause: a register horizon fill only ended its count if no newer ledger load had started, so a load during a fill (as after a cold launch) left `isFillingHorizon` true for good. Each fill now ends its own token. The cold-launch blank register itself was not reproduced on a simulator in this round.
