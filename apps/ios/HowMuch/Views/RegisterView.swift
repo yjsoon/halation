@@ -1905,7 +1905,7 @@ struct RegisterView: View {
     if model.ledgerPhase != .loaded || model.isFillingHorizon {
       return "Last reconciled: …"
     }
-    return "Not reconciled yet"
+    return "Not reconciled"
   }
 
   private func currentBalance(for account: Account, ledger: [Transaction]) -> Int {
