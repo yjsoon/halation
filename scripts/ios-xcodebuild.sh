@@ -7,6 +7,8 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
+# shellcheck source=scripts/lib/ios-tree-fingerprint.sh
+source "$ROOT/scripts/lib/ios-tree-fingerprint.sh"
 
 PROJECT="apps/ios/HowMuch.xcodeproj"
 SCHEME="HowMuch"
@@ -66,6 +68,9 @@ Testing:
   ending exit=0 before it, did not test this worktree. Both test commands
   switch on the simulator's accessibility settings first: without them SwiftUI
   exposes no accessibility elements and the snapshot suites read empty lists.
+  A Mac satellite mirrors the checkout without .git, so scripts/check.sh
+  cannot run there. Run test here, copy its test-without-building log back
+  and pass it to scripts/check.sh as HOWMUCH_IOS_TEST_LOG.
   One xcodebuild owner per checkout: a second run exits 75 while the first
   holds build/xcode/ios-runner.lock. Signed archives and uploads belong to
   scripts/speedflight.sh and need an explicit request (docs/speedflight.md).
@@ -362,6 +367,8 @@ run_xcodebuild_with_heartbeat() {
   {
     echo "=== start $start_iso action=$action ==="
     echo "=== cwd=$ROOT ==="
+    # scripts/check.sh on Linux accepts this log as proof for the same sources.
+    echo "=== tree=$(ios_tree_fingerprint "$ROOT") ==="
     echo "=== destination=$DEST_SPEC derivedData=$SIM_DERIVED jobs=$JOBS ==="
     echo "=== $(pressure_line) ==="
     echo "=== argv: xcodebuild $* ==="

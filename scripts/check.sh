@@ -8,7 +8,8 @@
 #   anything else        -> bun test, web and worker typecheck
 #   web or iOS sources   -> scripts/verify-ios-* source lints
 #   api/engine/packages  -> iOS engine freshness (pinned Bun 1.4.0)
-#   iOS app or project   -> scripts/ios-xcodebuild.sh test (Mac only)
+#   iOS app or project   -> scripts/ios-xcodebuild.sh test on a Mac; on Linux,
+#                           HOWMUCH_IOS_TEST_LOG=<its log> for the same sources
 # HOWMUCH_CHECK_BASE overrides the base ref. Exits non-zero on any failure,
 # including iOS changes checked on a machine without Xcode.
 # Use --full on a Mac when scope is uncertain or to validate an unchanged
@@ -84,7 +85,26 @@ IOS_TESTS=0
 if ((FULL)) || { grep -Ev '(\.md$|^apps/ios/engine/)' <<<"$CHANGED" | grep -Eq '^(apps/ios/|scripts/ios-xcodebuild\.sh)'; }; then
   IOS_TESTS=1
   if [[ "$(uname)" != Darwin ]]; then
-    echo "check: iOS tests required; rerun scripts/check.sh on an Amp Mac satellite" >&2; exit 1
+    # A Mac satellite mirrors this checkout without .git, so this script cannot
+    # run there. Accept the wrapper's own log instead, but only for exactly
+    # these sources, the whole HowMuchTests target, and a clean exit.
+    LOG="${HOWMUCH_IOS_TEST_LOG:-}"
+    if [[ -z "$LOG" ]]; then
+      echo "check: iOS tests required. On a Mac run" >&2
+      echo "  scripts/ios-xcodebuild.sh test -- -only-testing:HowMuchTests" >&2
+      echo "then copy build/xcode/logs/xcodebuild-test-without-building-*.log here and rerun with HOWMUCH_IOS_TEST_LOG=<that log>." >&2
+      exit 1
+    fi
+    source scripts/lib/ios-tree-fingerprint.sh
+    TREE="$(ios_tree_fingerprint .)"
+    ios_log_refused() { echo "check: iOS tests required; $LOG $1" >&2; exit 1; }
+    [[ -f "$LOG" ]] || ios_log_refused "does not exist"
+    grep -q '^=== start .* action=test-without-building ===' "$LOG" || ios_log_refused "is not a test-without-building log from scripts/ios-xcodebuild.sh test"
+    grep -q "^=== tree=$TREE ===" "$LOG" || ios_log_refused "tested other sources than this checkout ($TREE); rerun the tests on the Mac"
+    grep '^=== argv: ' "$LOG" | grep -q -- '-only-testing:HowMuchTests\( \|$\)' || ios_log_refused "did not run the whole HowMuchTests target"
+    [[ "$(grep '^=== argv: ' "$LOG" | grep -o -- '-only-testing:' | wc -l)" -eq 1 ]] || ios_log_refused "ran a narrower selection than HowMuchTests"
+    grep -q '^=== end .* exit=0 ===' "$LOG" || ios_log_refused "did not end with exit=0"
+    grep -Eq 'Executed [1-9][0-9]* tests?, with .*0 failures' "$LOG" || ios_log_refused "reports no executed tests"
   fi
 fi
 
@@ -111,7 +131,11 @@ fi
 step bun test
 
 if ((IOS_TESTS)); then
-  step scripts/ios-xcodebuild.sh test -- -only-testing:HowMuchTests
+  if [[ "$(uname)" == Darwin ]]; then
+    step scripts/ios-xcodebuild.sh test -- -only-testing:HowMuchTests
+  else
+    echo; echo "check: iOS tests passed on a Mac for these sources ($TREE): $LOG"
+  fi
 fi
 
 echo; echo "check: pass"
