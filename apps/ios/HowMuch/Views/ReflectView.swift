@@ -563,6 +563,16 @@ enum ReflectMaths {
     )
   }
 
+  /// The report filter for income with no category: the uncategorised
+  /// pseudo-category, plus "Inflow: Ready to Assign", the bookkeeping
+  /// category a YNAB import files income under. The rewards engine draws the
+  /// same line between income and a refund (`isSpendRefund`).
+  static func earnedCategoryIDs(_ groups: [CategoryGroup]) -> [String] {
+    [CategoryGroup.uncategorisedCategoryID] + groups.flatMap(\.categories)
+      .filter { $0.name.trimmingCharacters(in: .whitespaces).lowercased().hasPrefix("inflow:") }
+      .map(\.id)
+  }
+
   static func split(_ groups: [SpendingBreakdownGroup]) -> (primary: [SpendingBreakdownGroup], quiet: [SpendingBreakdownGroup]) {
     let primary = groups.filter { !CategoryGroup.isQuietName($0.categoryGroupName) }
     let quiet = groups.filter { CategoryGroup.isQuietName($0.categoryGroupName) }
@@ -609,10 +619,10 @@ struct MonthToDate: Equatable {
   let daysInMonth: Int
   /// Spending on each day from the 1st to today, in milliunits.
   let daily: [Int]
-  /// The month's income so far, as Income vs Spending counts it. Never
-  /// reduced by `includeQuiet`: that setting hides spending, and an imported
-  /// salary is categorised in a quiet "Inflow" group.
-  let earned: Int
+  /// The month's income with no category, so a refund, which is filed under
+  /// what it refunds, is left out. `nil` when the reports in hand were
+  /// fetched without it. `includeQuiet` hides spending and leaves this alone.
+  let earned: Int?
 
   init?(_ spending: DailySpending, includeQuiet: Bool, now: Date, calendar: Calendar = LedgerDate.gregorian) {
     // The app can stay open into a new month without a refetch; last
@@ -638,7 +648,7 @@ struct MonthToDate: Equatable {
     day = amounts.count
     daysInMonth = days
     daily = amounts
-    earned = spending.all.periods.map(\.income).saturatingSum()
+    earned = spending.earned.map { $0.periods.map(\.income).saturatingSum() }
   }
 
   private static func byDate(_ report: IncomeVsSpendingReport) -> [String: Int] {
@@ -696,7 +706,9 @@ struct MonthToDateSummary: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 10) {
       line("calendar.day.timeline.leading", "Day \(pace.day) of \(pace.daysInMonth)", nil)
-      line("arrow.down.circle", "Earned this month", money(pace.earned))
+      if let earned = pace.earned {
+        line("arrow.down.circle", "Earned this month", money(earned))
+      }
       line("sun.max", "Spent today", money(pace.today))
       line("banknote", "Spent this month", money(pace.total), rolling: pace.total)
       line("chart.bar", "Daily average", "\(money(pace.average))/day")
@@ -780,9 +792,11 @@ struct MonthToDateSummary: View {
   }
 
   private var accessibilitySummary: String {
-    var parts = [
-      "Day \(pace.day) of \(pace.daysInMonth)",
-      "Earned \(money(pace.earned)) in \(monthName)",
+    var parts = ["Day \(pace.day) of \(pace.daysInMonth)"]
+    if let earned = pace.earned {
+      parts.append("Earned \(money(earned)) in \(monthName)")
+    }
+    parts += [
       "Spent \(money(pace.today)) today, \(money(pace.total)) in \(monthName)",
       "Averaging \(money(pace.average)) a day",
     ]

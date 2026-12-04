@@ -3354,9 +3354,14 @@ final class AppModel {
       async let daily = client.fetchIncomeVsSpending(
         planID: planID, from: monthStart.isoDateString, to: today, interval: .day
       )
+      // Income with no category, for the month-to-date card's earned line.
+      async let earned = client.fetchIncomeVsSpending(
+        planID: planID, from: monthStart.isoDateString, to: today, interval: .day,
+        categoryIDs: ReflectMaths.earnedCategoryIDs(categoryGroups)
+      )
 
-      let (spendingReport, incomeReport, worthReport, ageReport, dailyReport) =
-        try await (spending, income, worth, age, daily)
+      let (spendingReport, incomeReport, worthReport, ageReport, dailyReport, earnedReport) =
+        try await (spending, income, worth, age, daily, earned)
       // The breakdown hides quiet groups unless asked; fetch their days
       // separately so the month-to-date card can agree with it either way.
       // The month's breakdown names every quiet category with spending.
@@ -3378,7 +3383,7 @@ final class AppModel {
       netWorth = worthReport
       ageOfMoney = ageReport
       dailySpending = DailySpending(
-        monthStart: monthStart.isoDateString, all: dailyReport, quiet: quietReport
+        monthStart: monthStart.isoDateString, all: dailyReport, quiet: quietReport, earned: earnedReport
       )
       reflectMonth = ReportsSnapshot.month(of: monthStart)
       reportsPhase = .loaded
