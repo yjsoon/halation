@@ -179,8 +179,10 @@ export type ReportFilters = {
   includeTransfers?: boolean;
   includeClosedAccounts?: boolean;
   /**
-   * Spending breakdown and income vs spending only: a refund (an inflow with
-   * a category) comes off spending instead of counting as income.
+   * Spending breakdown and income vs spending only: a refund (an inflow filed
+   * under a spending category) comes off spending instead of counting as
+   * income. Uncategorised income, "Inflow: ..." categories, and the Income
+   * group stay income.
    */
   netRefunds?: boolean;
   interval?: "day" | "week" | "month" | "year";

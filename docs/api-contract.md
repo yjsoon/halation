@@ -939,11 +939,12 @@ line.
 
 `spending-breakdown` and `income-vs-spending` count by sign by default: every
 inflow is income and every outflow is spending. `net_refunds=true` treats an
-inflow with a category as a refund. It leaves `income` and comes off `spending`,
-under the category and payee it is filed under, so a category's, payee's or
-period's amount can be negative; `net` does not change. An uncategorised
-inflow, and one in a category named `Inflow: ...` (where a YNAB import files
-income), stays income. With `net_refunds`, `share` is the share of the positive
+inflow filed under a spending category as a refund. It leaves `income` and comes
+off `spending`, under the category and payee it is filed under, so a category's,
+payee's or period's amount can be negative; `net` does not change. These stay
+income: an uncategorised inflow, a category named `Inflow: ...` (where a YNAB
+import files income), and a group named `Income` (the starter Salary and Other
+income categories). With `net_refunds`, `share` is the share of the positive
 amounts and is `0` for a negative one. The iOS Month to Date card uses it;
 `income-vs-spending-groups` and the other reports do not take it.
 

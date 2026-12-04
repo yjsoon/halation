@@ -300,4 +300,43 @@ describe("net_refunds", () => {
       { payee_id: null, payee_name: "Unknown", amount: 130_000, share: 130_000 / 410_000 },
     ]);
   });
+
+  // Salary and Other income live in the starter Income group. They are
+  // categorised inflows, and a grocery refund is too, but only the refund
+  // comes off spending. Pay stays income, and out of the spending breakdown.
+  test("starter Income categories stay income when refunds are netted", async () => {
+    const harness = await nativeHarness();
+    harnesses.push(harness);
+    const { repo } = harness;
+    await repo.upsertPayee(PLAN, { id: "to-cash", name: "Transfer : Cash", transfer_account_id: "cash" });
+    await repo.upsertAccount(PLAN, { id: "cash", name: "Cash", transfer_payee_id: "to-cash" });
+    await repo.upsertCategoryGroup(PLAN, { id: "income", name: "Income" });
+    await repo.upsertCategoryGroup(PLAN, { id: "everyday", name: "Everyday" });
+    await repo.upsertCategoryGroup(PLAN, { id: "internal", name: "Internal Master Category" });
+    await repo.upsertCategory(PLAN, { id: "salary", category_group_id: "income", name: "Salary" });
+    await repo.upsertCategory(PLAN, { id: "other-income", category_group_id: "income", name: "Other income" });
+    await repo.upsertCategory(PLAN, { id: "groceries", category_group_id: "everyday", name: "Groceries" });
+    await repo.upsertCategory(PLAN, { id: "rta", category_group_id: "internal", name: "Inflow: Ready to Assign" });
+    await repo.upsertPayee(PLAN, { id: "acme", name: "Acme Corp" });
+    await repo.upsertPayee(PLAN, { id: "fairprice", name: "FairPrice" });
+
+    const add = (id: string, date: string, amount: number, extra: object = {}) =>
+      repo.createTransaction(PLAN, { id, account_id: "cash", date, amount, ...extra });
+    await add("salary", "2026-06-01", 2_000_000, { payee_id: "acme", category_id: "salary" });
+    await add("other", "2026-06-02", 100_000, { category_id: "other-income" });
+    await add("rta", "2026-06-03", 500_000, { payee_id: "acme", category_id: "rta" });
+    await add("groceries", "2026-06-04", -300_000, { payee_id: "fairprice", category_id: "groceries" });
+    await add("refund-groceries", "2026-06-05", 50_000, { payee_id: "fairprice", category_id: "groceries" });
+
+    const net = await get(harness, "income-vs-spending", "&net_refunds=true");
+    expect(net.data.periods).toEqual([
+      { period: "2026-06", income: 2_600_000, spending: 250_000, net: 2_350_000, cumulative_net: 2_350_000 },
+    ]);
+
+    const breakdown = await get(harness, "spending-breakdown", "&net_refunds=true");
+    expect(breakdown.data.total).toBe(250_000);
+    expect(breakdown.data.groups.map((row: any) => [row.category_id, row.amount])).toEqual([
+      ["groceries", 250_000],
+    ]);
+  });
 });

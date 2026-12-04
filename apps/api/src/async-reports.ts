@@ -427,9 +427,11 @@ export class AsyncReportService {
 }
 
 /**
- * `refund` marks an inflow with a category. "Inflow: Ready to Assign", where a
- * YNAB import files income, is no category for this purpose, as in the rewards
- * engine's `isSpendRefund`.
+ * `refund` marks an inflow filed under a spending category. Uncategorised
+ * income, a category named "Inflow: ..." (where a YNAB import files income),
+ * and anything in a group named "Income" (the starter Salary and Other income
+ * categories) stay income. The name check matches the rewards engine's
+ * `isSpendRefund`; that engine does not know about the Income group.
  */
 function lineItemsSql(innerWhere: string): string {
   return `
@@ -441,13 +443,16 @@ function lineItemsSql(innerWhere: string): string {
       COALESCE(st.category_id, t.category_id) AS category_id,
       c.category_group_id,
       CASE WHEN COALESCE(st.amount_milli, t.amount_milli) > 0 AND c.id IS NOT NULL
-        AND LOWER(TRIM(c.name)) NOT LIKE 'inflow:%' THEN 1 ELSE 0 END AS refund,
+        AND LOWER(TRIM(c.name)) NOT LIKE 'inflow:%'
+        AND LOWER(TRIM(COALESCE(g.name, ''))) <> 'income'
+        THEN 1 ELSE 0 END AS refund,
       COALESCE(st.transfer_transaction_id, t.transfer_transaction_id) AS transfer_transaction_id,
       COALESCE(st.transfer_account_id, t.transfer_account_id) AS transfer_account_id,
       t.deleted
     FROM transactions t
     LEFT JOIN subtransactions st ON st.transaction_id = t.id AND st.deleted = 0
     LEFT JOIN categories c ON c.id = COALESCE(st.category_id, t.category_id)
+    LEFT JOIN category_groups g ON g.id = c.category_group_id
     WHERE (${innerWhere}) AND (
       NOT EXISTS (
         SELECT 1 FROM subtransactions existing WHERE existing.transaction_id = t.id AND existing.deleted = 0

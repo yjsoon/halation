@@ -485,8 +485,10 @@ struct SpendingBreakdownDetailView: View {
           let hideQuiet = !model.includeQuietSpending && scope.categoryIDs.isEmpty
           let split = ReflectMaths.split(report.groups)
           let rows = hideQuiet ? split.primary : split.primary + split.quiet
-          let total = rows.map { abs($0.amount) }.saturatingSum()
-          let excluded = abs(report.total) - total
+          // Net of refunds, same as the Month to Date card, so a category
+          // refunded more than it spent stays negative and still counts.
+          let total = rows.map(\.amount).saturatingSum()
+          let excluded = report.total - total
           let transactionCount = rows.reduce(0) { $0 + $1.transactionCount }
 
           headlineCard(rows: rows, total: total, transactionCount: transactionCount)
@@ -498,7 +500,7 @@ struct SpendingBreakdownDetailView: View {
           if rows.isEmpty {
             ReflectMaths.emptyRange(title: "No Spending", systemImage: "chart.pie")
           } else {
-            let maxAmount = rows.map { abs($0.amount) }.max() ?? 1
+            let maxAmount = max(rows.map { max($0.amount, 0) }.max() ?? 1, 1)
             ForEach(ReflectMaths.groupSections(rows)) { section in
               groupSection(section, total: total, maxAmount: maxAmount)
             }
@@ -592,7 +594,7 @@ struct SpendingBreakdownDetailView: View {
             .foregroundStyle(Theme.textPrimary)
             .rollingNumber(section.amount)
             .moneyFigure(stacks)
-          Text(total > 0 ? shareLabel(Double(section.amount) / Double(total)) : "—")
+          Text(total > 0 && section.amount > 0 ? shareLabel(Double(section.amount) / Double(total)) : "0%")
             .font(.caption)
             .foregroundStyle(.secondary)
             .lineLimit(1)
@@ -624,8 +626,8 @@ struct SpendingBreakdownDetailView: View {
   }
 
   private func categoryRow(_ group: SpendingBreakdownGroup, total: Int, maxAmount: Int) -> some View {
-    let amount = abs(group.amount)
-    let share = total > 0 ? Double(amount) / Double(total) : 0
+    let amount = group.amount
+    let share = total > 0 && amount > 0 ? Double(amount) / Double(total) : 0
     let name = Text(group.categoryName)
       .font(.subheadline)
       .foregroundStyle(Theme.textPrimary)
@@ -634,10 +636,10 @@ struct SpendingBreakdownDetailView: View {
       .monospacedDigit()
       .foregroundStyle(Theme.textPrimary)
       .rollingNumber(amount)
-    let meter = ShareMeter(fraction: Double(amount) / Double(max(maxAmount, 1)))
+    let meter = ShareMeter(fraction: Double(max(amount, 0)) / Double(max(maxAmount, 1)))
       .frame(width: 120, height: 6)
     let shareAndCount = HStack(spacing: 8) {
-      Text(shareLabel(share))
+      Text(amount > 0 ? shareLabel(share) : "0%")
         .font(.caption)
         .foregroundStyle(.secondary)
         .fixedSize()
@@ -693,12 +695,16 @@ struct SpendingBreakdownDetailView: View {
     let token = fetchGate.begin()
     phase = .loading
     do {
+      // The Month to Date card is net of refunds and opens this screen, so
+      // the same window has to use the same rule. Other ranges keep it too:
+      // spending here is net, and a refund-only category can be negative.
       let next = try await model.apiClient.fetchSpendingBreakdown(
         planID: model.settings.planID,
         from: range.fromISO,
         to: range.toISO,
         accountIDs: Array(scope.accountIDs),
-        categoryIDs: Array(scope.categoryIDs)
+        categoryIDs: Array(scope.categoryIDs),
+        netRefunds: true
       )
       guard fetchGate.mayCommit(token) else { return }
       withAnimation(Theme.Motion.arrive) {

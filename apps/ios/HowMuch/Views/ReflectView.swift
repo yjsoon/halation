@@ -584,7 +584,8 @@ enum ReflectMaths {
           id: row.categoryGroupID, name: row.categoryGroupName, amount: 0, rows: []
         )
       }
-      byGroup[row.categoryGroupID]?.amount += abs(row.amount)
+      // Net of refunds: a category refunded more than it spent reduces the group.
+      byGroup[row.categoryGroupID]?.amount += row.amount
       byGroup[row.categoryGroupID]?.rows.append(row)
     }
     return order.compactMap { byGroup[$0] }.sorted { $0.amount > $1.amount }

@@ -538,9 +538,9 @@ struct APIClient {
     )
   }
 
-  /// Asks a report to take refunds (inflows with a category) off spending
-  /// instead of counting them as income. A server from before the option
-  /// ignores it and answers by sign.
+  /// Asks a report to take refunds (inflows filed under a spending category)
+  /// off spending instead of counting them as income. A server from before
+  /// the option ignores it and answers by sign.
   private static func netRefundsQuery(_ netRefunds: Bool) -> [URLQueryItem] {
     netRefunds ? [URLQueryItem(name: "net_refunds", value: "true")] : []
   }
