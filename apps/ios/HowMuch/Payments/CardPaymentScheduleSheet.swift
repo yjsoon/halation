@@ -60,6 +60,7 @@ struct CardPaymentScheduleSheet: View {
           }
         }
       }
+      .scrollContentBackground(.hidden)
       .background(Theme.canvas)
       .navigationTitle("Schedule payment")
       .navigationBarTitleDisplayMode(.inline)

@@ -1930,6 +1930,7 @@ struct RewardCardDetailSheet: View {
         periodsSection
       }
       .listStyle(.insetGrouped)
+      .scrollContentBackground(.hidden)
       .onScrollGeometryChange(for: CGFloat.self) { geometry in
         // Measure every visible section at the current width and text size.
         // The detent adds the bottom safe area; the top inset includes navigation.
@@ -1953,7 +1954,7 @@ struct RewardCardDetailSheet: View {
     }
     .presentationDetents([contentHeight > 0 ? .height(contentHeight) : .large])
     .presentationDragIndicator(.visible)
-    .presentationBackground(Color(.systemGroupedBackground))
+    .presentationBackground(Theme.canvas)
   }
 
   private var calc: RewardsCalculation { row.calculation }

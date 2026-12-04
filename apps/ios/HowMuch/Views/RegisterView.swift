@@ -2698,6 +2698,8 @@ private struct AccountReconciliationSheet: View {
           }
         }
       }
+      .scrollContentBackground(.hidden)
+      .background(Theme.canvas)
       .navigationTitle("Reconcile")
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {

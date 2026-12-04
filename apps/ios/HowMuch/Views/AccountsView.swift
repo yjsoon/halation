@@ -1167,7 +1167,10 @@ private struct ManageAccountGroupsSheet: View {
           }
         }
       }
+      .scrollContentBackground(.hidden)
+      .background(Theme.canvas)
       .navigationTitle("Account Groups")
+      .navigationBarTitleDisplayMode(.inline)
       .toolbar {
         ToolbarItem(placement: .cancellationAction) {
           Button("Done") { dismiss() }
@@ -1231,7 +1234,10 @@ private struct ChooseFavouritesSheet: View {
           Text("Favourites are shown first on Accounts. Closed accounts are excluded.")
         }
       }
+      .scrollContentBackground(.hidden)
+      .background(Theme.canvas)
       .navigationTitle("Choose Favourites")
+      .navigationBarTitleDisplayMode(.inline)
       .toolbar {
         ToolbarItem(placement: .confirmationAction) {
           Button("Done") { dismiss() }
@@ -1281,7 +1287,10 @@ private struct NewCustomAccountGroupSheet: View {
         }
         AccountSelectionSections(accountIDs: $accountIDs)
       }
+      .scrollContentBackground(.hidden)
+      .background(Theme.canvas)
       .navigationTitle("New Group")
+      .navigationBarTitleDisplayMode(.inline)
       .toolbar {
         ToolbarItem(placement: .cancellationAction) {
           Button("Cancel") { dismiss() }
@@ -1341,6 +1350,8 @@ struct AccountMembershipSheet: View {
           }
         }
       }
+      .scrollContentBackground(.hidden)
+      .background(Theme.canvas)
       .navigationTitle("Groups for \(accountName)")
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {
@@ -1400,6 +1411,8 @@ private struct AccountGroupReorderSheet: View {
         }
       }
       .environment(\.editMode, $editMode)
+      .scrollContentBackground(.hidden)
+      .background(Theme.canvas)
       .navigationTitle("Reorder \(group.title)")
       .navigationBarTitleDisplayMode(.inline)
       .safeAreaInset(edge: .bottom) {
@@ -1501,7 +1514,10 @@ private struct CustomAccountGroupEditor: View {
         }
       }
     }
+    .scrollContentBackground(.hidden)
+    .background(Theme.canvas)
     .navigationTitle("Edit Group")
+    .navigationBarTitleDisplayMode(.inline)
     .toolbar {
       ToolbarItem(placement: .confirmationAction) {
         Button("Save") {
