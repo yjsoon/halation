@@ -473,6 +473,7 @@ struct AccountsView: View {
   private var ledgerShortcuts: some View {
     let newTransactions = LedgerShortcutTile(
       horizontalPadding: shortcutTilePadding,
+      isRow: usesRowShortcuts,
       icon: "tray",
       title: "New",
       status: LedgerShortcutStatus.newQueue(count: model.unapprovedBadgeCount),
@@ -483,6 +484,7 @@ struct AccountsView: View {
 
     let scheduled = LedgerShortcutTile(
       horizontalPadding: shortcutTilePadding,
+      isRow: usesRowShortcuts,
       icon: "calendar.badge.clock",
       title: "Scheduled",
       status: LedgerShortcutStatus.scheduled(
@@ -496,6 +498,7 @@ struct AccountsView: View {
 
     let allTransactions = LedgerShortcutTile(
       horizontalPadding: shortcutTilePadding,
+      isRow: usesRowShortcuts,
       icon: "list.bullet.rectangle",
       title: "All",
       status: .quiet,
@@ -531,6 +534,12 @@ struct AccountsView: View {
   private var shortcutTilePadding: CGFloat {
     let tileWidth = (shortcutsWidth - 24) / 3
     return usesColumnShortcuts && shortcutsWidth > 0 && tileWidth < roomyShortcutTileWidth ? 10 : 16
+  }
+
+  /// Stacked tiles below the accessibility sizes are short rows, icon beside
+  /// title, so the three do not fill the first screen of an iPhone SE.
+  private var usesRowShortcuts: Bool {
+    !usesColumnShortcuts && !dynamicTypeSize.isAccessibilitySize
   }
 
   private var usesColumnShortcuts: Bool {
@@ -845,6 +854,7 @@ struct AccountsView: View {
 
   private struct LedgerShortcutTile: View {
     var horizontalPadding: CGFloat = 16
+    var isRow = false
     let icon: String
     let title: String
     let status: LedgerShortcutStatus
@@ -854,30 +864,28 @@ struct AccountsView: View {
 
     var body: some View {
       Button(action: action) {
-        VStack(alignment: .leading, spacing: 10) {
-          HStack(alignment: .center, spacing: 8) {
-            Image(systemName: icon)
-              .font(.title2)
-              .foregroundStyle(Theme.accent)
-              .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-              .accessibilityHidden(true)
-            if status.isBusy {
-              ProgressView()
-                .controlSize(.small)
-                .accessibilityHidden(true)
+        Group {
+          if isRow {
+            HStack(spacing: 12) {
+              iconImage
+                .frame(width: iconSlot, height: iconSlot, alignment: .leading)
+              titleText
+              Spacer(minLength: 8)
+              busyIndicator
+            }
+          } else {
+            VStack(alignment: .leading, spacing: 10) {
+              HStack(alignment: .center, spacing: 8) {
+                iconImage
+                  .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                busyIndicator
+              }
+              .frame(height: iconSlot)
+              titleText
             }
           }
-          .frame(height: iconSlot)
-
-          Text(title)
-            .font(.subheadline.weight(.semibold))
-            .foregroundStyle(Theme.textPrimary)
-            // A title is one word: shrink it slightly rather than hyphenate.
-            .lineLimit(1)
-            .allowsTightening(true)
-            .minimumScaleFactor(0.85)
         }
-        .padding(.vertical, 16)
+        .padding(.vertical, isRow ? 10 : 16)
         .padding(.horizontal, horizontalPadding)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .contentShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
@@ -893,6 +901,32 @@ struct AccountsView: View {
       }
       .buttonStyle(.pressable)
       .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    private var iconImage: some View {
+      Image(systemName: icon)
+        .font(.title2)
+        .foregroundStyle(Theme.accent)
+        .accessibilityHidden(true)
+    }
+
+    private var titleText: some View {
+      Text(title)
+        .font(.subheadline.weight(.semibold))
+        .foregroundStyle(Theme.textPrimary)
+        // A title is one word: shrink it slightly rather than hyphenate.
+        .lineLimit(1)
+        .allowsTightening(true)
+        .minimumScaleFactor(0.85)
+    }
+
+    @ViewBuilder
+    private var busyIndicator: some View {
+      if status.isBusy {
+        ProgressView()
+          .controlSize(.small)
+          .accessibilityHidden(true)
+      }
     }
   }
 
