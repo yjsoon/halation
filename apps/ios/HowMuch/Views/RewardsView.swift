@@ -501,7 +501,10 @@ struct RewardsView: View {
   /// window rows use the whole width, with the figures in columns beside the window.
   private var boardRowMaxWidth: CGFloat {
     guard windowWidth == nil else { return .infinity }
-    return dynamicTypeSize.isAccessibilitySize ? accessibilityRowMaxWidth : Self.rowMaxWidth
+    if dynamicTypeSize.isAccessibilitySize { return accessibilityRowMaxWidth }
+    // A sidebar board too narrow for window rows (iPad mini in portrait) fills its width, as the
+    // other tabs do, instead of leaving a margin each side.
+    return usesSidebar ? .infinity : Self.rowMaxWidth
   }
 
   /// The open card's lift, cut at the seam between the card's row and its detail row so each row
