@@ -63,14 +63,6 @@ struct ScheduledTransactionsView: View {
     .toolbar {
       ToolbarItem(placement: .topBarTrailing) {
         Button {
-          Task { await model.refreshScheduledTransactions() }
-        } label: {
-          Label("Refresh scheduled transactions", systemImage: "arrow.clockwise")
-        }
-        .disabled(model.scheduledTransactionsPhase.isLoading)
-      }
-      ToolbarItem(placement: .topBarTrailing) {
-        Button {
           isCreatingSchedule = true
         } label: {
           Label("Add scheduled transaction", systemImage: "plus")
