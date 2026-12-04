@@ -62,7 +62,7 @@ bun test apps/api/tests/account-basics.test.ts
 scripts/ios-xcodebuild.sh test -- -only-testing:HowMuchTests/RegisterApprovalTests
 ```
 
-These are scoped feedback loops, not substitutes for affected E2E recipes or the [landing checks](AGENTS.md#landing-work-on-main). Include API tests when changing a shared contract or persisted behaviour. `bun test` still runs the full Bun suite; it does not run iOS tests. The iOS `test` command still rebuilds before running the selected class.
+These are scoped feedback loops, not substitutes for affected E2E recipes or the [landing checks](AGENTS.md#landing-on-main). Include API tests when changing a shared contract or persisted behaviour. `bun test` still runs the full Bun suite; it does not run iOS tests. The iOS `test` command still rebuilds before running the selected class.
 
 Use `bun run check` for the landing checks selected from the diff against `origin/main` (override with `HOWMUCH_CHECK_BASE`). It runs cheap checks before the full Bun suite and prints each command's elapsed time, user/system CPU time and exit status. A failure stops the gate; it never becomes a cached pass.
 

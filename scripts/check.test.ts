@@ -40,6 +40,7 @@ test("full checks cannot report success when any check fails, even on a clean ch
     "test", "run --cwd apps/web typecheck", "run --cwd apps/worker typecheck",
     "scripts/verify-ios-focus-zoom.ts", "scripts/verify-ios-confirm-presentation.ts",
     "scripts/verify-ios-disclosure-chevron.ts", "bun@1.4.0 scripts/build-ios-engine.ts check",
+    "test scripts/agent-text.test.ts",
     "test -- -only-testing:HowMuchTests",
   ]) {
     const result = run(["--full"], { HOWMUCH_CHECK_BASE: "missing-base", FAIL_COMMAND: command });
@@ -62,4 +63,26 @@ test("a mistyped option fails rather than claiming an empty or docs-only round p
   expect(run([], { HOWMUCH_CHECK_BASE: "missing-base" }).code).not.toBe(0);
   rmSync(join(root, ".git"), { recursive: true });
   expect(run(["--full"]).code).not.toBe(0);
+});
+
+test("new em-dashes and broken instruction text fail even a Markdown-only round", () => {
+  const { run, root } = fixture();
+  writeFileSync(join(root, "old.md"), "Existing prose \u2014 left alone\n");
+  for (const args of [["add", "."], ["-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-qm", "old prose"]]) {
+    Bun.spawnSync(["git", ...args], { cwd: root });
+  }
+  writeFileSync(join(root, "old.md"), "Existing prose \u2014 left alone\nA new plain line\n");
+  expect(run().code).toBe(0);
+  // The text lints run although nothing but Markdown changed.
+  expect(run([], { FAIL_COMMAND: "test scripts/agent-text.test.ts" }).code).toBe(23);
+  writeFileSync(join(root, "new.md"), "Untracked prose \u2014 refused\n");
+  const untracked = run();
+  expect(untracked.code).toBe(1);
+  expect(untracked.output).toContain("new.md");
+  rmSync(join(root, "new.md"));
+  writeFileSync(join(root, "old.md"), "Existing prose \u2014 left alone\nAn added line \u2014 refused\n");
+  const added = run();
+  expect(added.code).toBe(1);
+  expect(added.output).toContain("An added line");
+  expect(added.output).not.toContain("check: pass");
 });

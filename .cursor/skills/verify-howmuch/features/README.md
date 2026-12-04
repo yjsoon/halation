@@ -34,16 +34,9 @@ Web recipes drive `{web_url}`. iOS recipes drive the Simulator against the same 
 - Report an unreachable path with the attempted handle and the unmet precondition.
 - Do not report a skipped entry point as verified through a different path.
 
-## Feature entry contract
+## Feature files
 
-Each feature file starts with an H1 title and one paragraph describing the user-visible behaviour. It then uses exactly four H2 sections in this order.
-
-1. `Sub-features` lists short IDs with one line for each behaviour.
-2. `How to get to it (user POV)` lists every user entry point.
-3. `Driving it with control-howmuch` starts with `Preconditions:` and uses labeled bullets that pair each user action with an exact command or handle and an observable result. iOS recipes still use this heading: launch/doctor/http stay in `control-howmuch`; the taps are Simulator handles.
-4. `Gotchas` lists traps that can waste or invalidate a verification run.
-
-Keep implementation details out of the map. Name only user paths, stable handles, required state, commands, and observable proof. Point at issue numbers when a slice is not shipped yet.
+Name only user paths, stable handles, required state, commands and observable proof; keep implementation details out. Point at issue numbers when a slice is not shipped yet. `scripts/agent-text.test.ts` checks that the list below matches the files.
 
 ## Features
 
