@@ -28,6 +28,31 @@ final class IncomeVsSpendingMathsTests: XCTestCase {
     XCTAssertEqual(pace?.today, 10_000)
   }
 
+  /// Earned is the month's income as Income vs Spending counts it. Hiding
+  /// quiet groups applies to spending only: an imported salary is categorised
+  /// in a quiet "Inflow" group and must not disappear with it.
+  func testMonthToDateEarnedKeepsIncomeInQuietGroups() {
+    let now = ISO8601DateFormatter().date(from: "2026-10-03T12:00:00Z")!
+    let spending = DailySpending(
+      monthStart: "2026-10-01",
+      all: IncomeVsSpendingReport(
+        interval: "day",
+        periods: [
+          period("2026-10-01", income: 5_000_000, spending: 30_000, net: 4_970_000, cumulative: 4_970_000),
+          period("2026-10-03", income: 12_500, spending: 80_000, net: -67_500, cumulative: 4_902_500),
+        ]
+      ),
+      quiet: IncomeVsSpendingReport(
+        interval: "day",
+        periods: [period("2026-10-01", income: 5_000_000, spending: 20_000, net: 4_980_000, cumulative: 4_980_000)]
+      )
+    )
+    let hidingQuiet = MonthToDate(spending, includeQuiet: false, now: now)
+    XCTAssertEqual(hidingQuiet?.total, 90_000)
+    XCTAssertEqual(hidingQuiet?.earned, 5_012_500)
+    XCTAssertEqual(MonthToDate(spending, includeQuiet: true, now: now)?.earned, 5_012_500)
+  }
+
   func testActivityIsMatchedByPeriodPrefix() {
     let periods = [
       period("2025-11", income: 100, spending: 40, net: 60, cumulative: 60),

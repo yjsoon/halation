@@ -609,6 +609,10 @@ struct MonthToDate: Equatable {
   let daysInMonth: Int
   /// Spending on each day from the 1st to today, in milliunits.
   let daily: [Int]
+  /// The month's income so far, as Income vs Spending counts it. Never
+  /// reduced by `includeQuiet`: that setting hides spending, and an imported
+  /// salary is categorised in a quiet "Inflow" group.
+  let earned: Int
 
   init?(_ spending: DailySpending, includeQuiet: Bool, now: Date, calendar: Calendar = LedgerDate.gregorian) {
     // The app can stay open into a new month without a refetch; last
@@ -634,6 +638,7 @@ struct MonthToDate: Equatable {
     day = amounts.count
     daysInMonth = days
     daily = amounts
+    earned = spending.all.periods.map(\.income).saturatingSum()
   }
 
   private static func byDate(_ report: IncomeVsSpendingReport) -> [String: Int] {
@@ -691,6 +696,7 @@ struct MonthToDateSummary: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 10) {
       line("calendar.day.timeline.leading", "Day \(pace.day) of \(pace.daysInMonth)", nil)
+      line("arrow.down.circle", "Earned this month", money(pace.earned))
       line("sun.max", "Spent today", money(pace.today))
       line("banknote", "Spent this month", money(pace.total), rolling: pace.total)
       line("chart.bar", "Daily average", "\(money(pace.average))/day")
@@ -776,6 +782,7 @@ struct MonthToDateSummary: View {
   private var accessibilitySummary: String {
     var parts = [
       "Day \(pace.day) of \(pace.daysInMonth)",
+      "Earned \(money(pace.earned)) in \(monthName)",
       "Spent \(money(pace.today)) today, \(money(pace.total)) in \(monthName)",
       "Averaging \(money(pace.average)) a day",
     ]
