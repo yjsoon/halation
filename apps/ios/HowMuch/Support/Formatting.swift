@@ -448,10 +448,12 @@ enum LedgerDate {
     return formatter
   }()
 
+  // Each format joins the day to its month with a non-breaking space, so a
+  // wrapped date never leaves "30" at the end of one line and "Nov" on the next.
   private static let display: DateFormatter = {
     let formatter = DateFormatter()
     formatter.calendar = gregorian
-    formatter.dateFormat = "EEE d MMM yyyy"
+    formatter.dateFormat = "EEE d\u{00A0}MMM yyyy"
     return formatter
   }()
 
@@ -466,21 +468,21 @@ enum LedgerDate {
   private static let shortDisplay: DateFormatter = {
     let formatter = DateFormatter()
     formatter.calendar = gregorian
-    formatter.dateFormat = "d MMM yyyy"
+    formatter.dateFormat = "d\u{00A0}MMM yyyy"
     return formatter
   }()
 
   private static let dayMonthDisplay: DateFormatter = {
     let formatter = DateFormatter()
     formatter.calendar = gregorian
-    formatter.dateFormat = "d MMM"
+    formatter.dateFormat = "d\u{00A0}MMM"
     return formatter
   }()
 
   private static let axisDayDisplay: DateFormatter = {
     let formatter = DateFormatter()
     formatter.calendar = gregorian
-    formatter.dateFormat = "d MMM"
+    formatter.dateFormat = "d\u{00A0}MMM"
     return formatter
   }()
 }
@@ -533,7 +535,7 @@ extension Date {
   private static let compactDateFormatter: DateFormatter = {
     let formatter = DateFormatter()
     formatter.calendar = LedgerDate.gregorian
-    formatter.dateFormat = "d MMM yyyy"
+    formatter.dateFormat = "d\u{00A0}MMM yyyy"
     return formatter
   }()
 
