@@ -402,13 +402,16 @@ FROM accounts`,to=`${qr} WHERE plan_id = ? AND deleted = 0 ORDER BY closed, name
       COALESCE(st.category_id, t.category_id) AS category_id,
       c.category_group_id,
       CASE WHEN COALESCE(st.amount_milli, t.amount_milli) > 0 AND c.id IS NOT NULL
-        AND LOWER(TRIM(c.name)) NOT LIKE 'inflow:%' THEN 1 ELSE 0 END AS refund,
+        AND LOWER(TRIM(c.name)) NOT LIKE 'inflow:%'
+        AND LOWER(TRIM(COALESCE(g.name, ''))) <> 'income'
+        THEN 1 ELSE 0 END AS refund,
       COALESCE(st.transfer_transaction_id, t.transfer_transaction_id) AS transfer_transaction_id,
       COALESCE(st.transfer_account_id, t.transfer_account_id) AS transfer_account_id,
       t.deleted
     FROM transactions t
     LEFT JOIN subtransactions st ON st.transaction_id = t.id AND st.deleted = 0
     LEFT JOIN categories c ON c.id = COALESCE(st.category_id, t.category_id)
+    LEFT JOIN category_groups g ON g.id = c.category_group_id
     WHERE (${e}) AND (
       NOT EXISTS (
         SELECT 1 FROM subtransactions existing WHERE existing.transaction_id = t.id AND existing.deleted = 0
