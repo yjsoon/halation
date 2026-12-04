@@ -1,5 +1,5 @@
 // Real keyboard -> /add -> Worker -> local D1 regression for #377.
-// Requires agent-browser and an isolated, seeded verify-howmuch stack with
+// Requires agent-browser and an isolated, seeded scripts/control-howmuch stack with
 // owner verifier / howmuch-verify-15 and the default SGD plan (local-plan).
 // HOWMUCH_WEB_URL=http://127.0.0.1:PORT CHROME=/path/to/chrome-headless-shell \
 //   bun scripts/verify-quick-entry-amounts.ts

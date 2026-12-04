@@ -4,7 +4,7 @@ const planId = Bun.env.HOWMUCH_DEFAULT_PLAN_ID;
 const apiUrl = Bun.env.HOWMUCH_API_URL;
 const token = Bun.env.HOWMUCH_API_TOKEN;
 
-// Seeds a running Worker (`bun run dev:stack`, control-howmuch) through its API.
+// Seeds a running Worker (`bun run dev:stack`, `scripts/control-howmuch`) through its API.
 if (!apiUrl || !token) {
   throw new Error("Set HOWMUCH_API_URL and HOWMUCH_API_TOKEN to the running Worker (bun run dev:stack)");
 }

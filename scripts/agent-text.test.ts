@@ -9,7 +9,7 @@ import { dirname, join, normalize } from "node:path";
 const root = new URL("../", import.meta.url).pathname;
 const tracked = Bun.spawnSync(["git", "ls-files", "-z"], { cwd: root }).stdout.toString().split("\0").filter(Boolean);
 const read = (path: string) => readFileSync(join(root, path), "utf8");
-const isRecord = (path: string) => path.startsWith(".amp/in/") || path.includes("/verify-howmuch/artifacts/");
+const isRecord = (path: string) => path.startsWith(".amp/in/");
 
 // Always-loaded instructions are paid for in every thread. Anything a script,
 // test or type can enforce belongs there instead; raise a budget only with a
@@ -58,12 +58,4 @@ test("instructions, skills and docs point only at files that exist", () => {
     for (const [, target] of text.matchAll(/`((?:scripts|docs|apps|packages|fixtures|\.cursor|\.agents|\.github)\/[\w./@-]+\.\w+)`/g)) check(path, target, "");
   }
   expect(broken).toEqual([]);
-});
-
-test("the verification recipe index lists every recipe and nothing else", () => {
-  const recipes = tracked.filter((path) => /\/verify-howmuch\/features\/(?!README)[^/]+\.md$/.test(path));
-  if (!recipes.length) return;
-  const index = read(join(dirname(recipes[0]), "README.md"));
-  const listed = [...index.matchAll(/\]\(\.\/([^)]+\.md)\)/g)].map((match) => match[1]).sort();
-  expect(listed).toEqual(recipes.map((path) => path.split("/").pop()!).sort());
 });

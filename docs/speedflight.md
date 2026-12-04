@@ -2,7 +2,7 @@
 
 `scripts/speedflight.sh` signs a Release archive, exports an ad hoc IPA, and uploads it to Speedflight in one invocation. Run it only when that publication is explicitly authorized. A local build/test request or completed iOS work does not authorize signing, provisioning, distribution, commits, or pushes.
 
-For local validation, use [apps/ios/AGENTS.md](../apps/ios/AGENTS.md). Safe local fixes and reruns can continue within the task; they need neither signing secrets nor a clean/pushed HEAD. An unsigned simulator or device-architecture build is not physical-device installation evidence.
+For local validation, use `scripts/ios-xcodebuild.sh` (see its `--help`). Safe local fixes and reruns can continue within the task; they need neither signing secrets nor a clean/pushed HEAD. An unsigned simulator or device-architecture build is not physical-device installation evidence.
 
 ## Select and preserve the requested revision
 

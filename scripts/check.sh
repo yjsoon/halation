@@ -48,7 +48,7 @@ step() {
 
 # Verification media stays out of git (#371). Artefacts are often
 # force-added past the ignore rule, so check the index too.
-MEDIA="$(git ls-files -- .amp/in/artifacts .cursor/skills/verify-howmuch/artifacts | grep -Ei '\.(png|jpe?g|gif|webp|mp4|webm|mov)$' || true)"
+MEDIA="$(git ls-files -- .amp/in/artifacts | grep -Ei '\.(png|jpe?g|gif|webp|mp4|webm|mov)$' || true)"
 if [[ -n "$MEDIA" ]]; then
   echo "check: screenshots and recordings must not be committed; keep the text record only:" >&2
   sed 's/^/  /' <<<"$MEDIA" >&2; exit 1
