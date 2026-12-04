@@ -148,6 +148,8 @@ struct CardPaymentTermsSheet: View {
           }
         }
       }
+      .scrollContentBackground(.hidden)
+      .background(Theme.canvas)
       .navigationTitle("Payment reminders")
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {

@@ -596,17 +596,18 @@ enum CardPaymentFormat {
     return "\(day)\(suffix) of the month"
   }
 
+  // A non-breaking space keeps the day and its month on one line, as in `LedgerDate`.
   private static let weekdayFormatter: DateFormatter = {
     let formatter = DateFormatter()
     formatter.locale = Locale(identifier: "en_GB")
-    formatter.dateFormat = "EEE d MMM"
+    formatter.dateFormat = "EEE d\u{00A0}MMM"
     return formatter
   }()
 
   private static let dayFormatter: DateFormatter = {
     let formatter = DateFormatter()
     formatter.locale = Locale(identifier: "en_GB")
-    formatter.dateFormat = "d MMM"
+    formatter.dateFormat = "d\u{00A0}MMM"
     return formatter
   }()
 

@@ -1665,7 +1665,40 @@ struct AgeOfMoneyDetailView: View {
     }
   }
 
+  @ViewBuilder
   private func periodRow(_ period: AgeOfMoneyPeriod) -> some View {
+    if period.ageOfMoneyDays == nil, period.spent == 0, period.unmatchedSpending == 0 {
+      emptyPeriodRow(period)
+    } else {
+      filledPeriodRow(period)
+    }
+  }
+
+  /// A month with no spending gets Income vs Spending's short grey row, so the
+  /// months with figures stand out.
+  private func emptyPeriodRow(_ period: AgeOfMoneyPeriod) -> some View {
+    let label = LedgerDate.periodLabel(period.period)
+    let stacks = dynamicTypeSize.isAccessibilitySize
+    let layout = stacks
+      ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+      : AnyLayout(HStackLayout())
+    return layout {
+      Text(label)
+        .font(.subheadline.weight(.semibold))
+        .foregroundStyle(.secondary)
+      if !stacks { Spacer() }
+      Text("No activity")
+        .font(.footnote)
+        .foregroundStyle(.secondary)
+    }
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .padding(.horizontal, 16)
+    .padding(.vertical, 10)
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel("\(label), no activity")
+  }
+
+  private func filledPeriodRow(_ period: AgeOfMoneyPeriod) -> some View {
     let stacks = dynamicTypeSize.isAccessibilitySize
     let layout = stacks
       ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))

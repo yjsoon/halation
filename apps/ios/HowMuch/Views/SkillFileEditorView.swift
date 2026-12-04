@@ -57,7 +57,7 @@ struct SkillFileEditorView: View {
       .padding(16)
     }
     .scrollDismissesKeyboard(.interactively)
-    .background(Theme.canvas)
+    .background(Color(.systemGroupedBackground))
     .navigationTitle("How to read my documents")
     .navigationBarTitleDisplayMode(.inline)
     .skillEditorChrome(isDirty: isDirty, isOverLimit: isOverLimit, save: save)
@@ -69,7 +69,7 @@ struct SkillFileEditorView: View {
     }
     .padding(.horizontal, 16)
     .padding(.vertical, 4)
-    .background(Theme.card, in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+    .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
   }
 
   private func save() {
@@ -159,7 +159,7 @@ struct AccountSkillEditorView: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 4)
-        .background(Theme.card, in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
 
         SkillNotesField(text: $notes, limit: IntakeSkill.accountNotesLimit, onInsertExample: nil)
 
@@ -171,7 +171,7 @@ struct AccountSkillEditorView: View {
       .padding(16)
     }
     .scrollDismissesKeyboard(.interactively)
-    .background(Theme.canvas)
+    .background(Color(.systemGroupedBackground))
     .navigationTitle(accountName)
     .navigationBarTitleDisplayMode(.inline)
     .skillEditorChrome(isDirty: isDirty, isOverLimit: isOverLimit, save: save)
@@ -244,7 +244,7 @@ struct SkillNotesField: View {
         .textInputAutocapitalization(.sentences)
         .frame(minHeight: 280)
         .padding(12)
-        .background(Theme.card, in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
         .accessibilityLabel("Notes")
       HStack {
         Text(countText)
