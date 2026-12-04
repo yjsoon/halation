@@ -225,28 +225,18 @@ struct AccountSheetToolbar: ToolbarContent {
 
   var body: some ToolbarContent {
     ToolbarItem(placement: .cancellationAction) {
-      Button(action: cancel) {
-        Image(systemName: "xmark")
-          .font(.body.weight(.semibold))
-          .foregroundStyle(Theme.textPrimary)
-      }
-      .disabled(isSaving)
-      .accessibilityLabel("Cancel")
+      Button("Cancel", action: cancel)
+        .disabled(isSaving)
     }
     ToolbarItem(placement: .confirmationAction) {
       if isSaving {
         ProgressView()
           .accessibilityLabel("Saving")
       } else {
-        Button {
+        Button("Save") {
           Task { await save() }
-        } label: {
-          Image(systemName: "checkmark")
-            .font(.body.weight(.semibold))
-            .foregroundStyle(canSave ? Theme.accent : Color.secondary)
         }
         .disabled(!canSave)
-        .accessibilityLabel("Save")
       }
     }
   }
