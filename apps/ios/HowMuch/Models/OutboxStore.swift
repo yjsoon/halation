@@ -1,4 +1,4 @@
-// The outbox on disk. See docs/plans/offline-writes.md P1.
+// The outbox on disk.
 //
 // One JSON file holds every write that has not reached the server yet. It is
 // written synchronously and atomically on every change, before the change is

@@ -1,6 +1,6 @@
 import Foundation
 
-/// The Rewards Exposure card ("Sun Arc v3", `docs/frontend/rewards-exposure-card.md`):
+/// The Rewards Exposure card ("Sun Arc v3"):
 /// the pure mapping from a projection to what the picture shows, and the scene
 /// geometry the Canvas draws. Nothing here prints or speaks; `h` and `v` are
 /// picture coordinates, never figures.

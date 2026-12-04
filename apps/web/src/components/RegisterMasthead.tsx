@@ -16,7 +16,7 @@ export interface MastheadScene {
 
 /**
  * The account's reward card, when it has a picture. One card only: two cards' words on one ground would
- * read as one scene for both (docs/frontend/rewards-exposure-card.md "Register masthead").
+ * read as one scene for both.
  */
 export function mastheadScene(report: RewardsReport | null | undefined, accountId: string | undefined): MastheadScene | null {
   if (!report || !accountId) return null;

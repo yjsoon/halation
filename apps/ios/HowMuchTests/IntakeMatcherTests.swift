@@ -1,7 +1,7 @@
 import XCTest
 @testable import HowMuch
 
-/// Expectations come from docs/plans/share-intake.md section 6, not from the
+/// Expectations come from the agreed add-versus-fix rules, not from the
 /// matcher's code. Failure modes these tests exist for (the Share-to-Halation
 /// E2E flows cannot reach them cheaply):
 /// - a day window that is off by one, or breaks across a month end;

@@ -1,7 +1,8 @@
 import XCTest
 @testable import HowMuch
 
-/// Expectations come from docs/plans/share-intake.md sections 4, 7.6, 8 and 9,
+/// Expectations come from the owner's decisions (docs/plans/share-intake.md
+/// section 4) and the agreed rule, skill file and learning behaviour,
 /// not from the rule engine's code. Failure modes these tests exist for (the
 /// Share-to-Halation E2E flows cannot reach them cheaply):
 /// - a less specific rule silently recategorising a row a more specific one owns;

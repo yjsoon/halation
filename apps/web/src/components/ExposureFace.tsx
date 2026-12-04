@@ -4,8 +4,8 @@ import { falls, type Exposure, type Light, type Pose } from "../lib/reward-expos
 import { exposureScene, type Scene, type SceneLayout } from "../lib/reward-exposure-scene";
 
 /*
- * The Rewards card's face: a sky, a pair of ridges and a sun, drawn as one SVG (docs/frontend/
- * rewards-exposure-card.md "Web parity"). React renders the SVG skeleton once. From then on the
+ * The Rewards card's face: a sky, a pair of ridges and a sun, drawn as one SVG, the same
+ * picture as the iOS card. React renders the SVG skeleton once. From then on the
  * scene is written to the DOM straight from the pose, so a glide never re-renders React and the
  * sun rides the horizon in the minimum journey and goes straight up its column in the climb.
  * Every colour is a token in styles/tokens.css (html[data-mode] picks the daytime or night

@@ -1,8 +1,7 @@
 import { COLUMN, RIDE_MAX, lift, sunX, sunY, type Exposure, type Pose } from "./reward-exposure";
 
 /*
- * The Sun Arc scene as plain numbers and path strings (docs/frontend/rewards-exposure-card.md
- * "Geometry"). Pure and mode-independent: colours come from the tokens in styles/tokens.css, so
+ * The Sun Arc scene as plain numbers and path strings. Pure and mode-independent: colours come from the tokens in styles/tokens.css, so
  * nothing here names one. The component paints this onto its SVG each frame (components/
  * ExposureFace.tsx); the mapping that decides h and v is reward-exposure.ts.
  *

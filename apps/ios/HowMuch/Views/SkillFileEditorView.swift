@@ -11,7 +11,7 @@ struct SkillFileEditorView: View {
   @State private var window: Int
   @State private var notes: String
 
-  /// The example from docs/plans/share-intake.md section 8.
+  /// The example the editor offers when the notes are empty.
   static let exampleNotes = """
     ## Screenshots
     - GrabPay top-ups are transfers from the paying card, not spending.

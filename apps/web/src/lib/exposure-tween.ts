@@ -1,7 +1,7 @@
 import type { Pose } from "./reward-exposure";
 
 /*
- * The pose tween (docs/frontend/rewards-exposure-card.md "Motion"). Only the pose animates:
+ * The pose tween. Only the pose animates:
  * h and v. The caller recomputes the whole scene from each frame's pose and writes it straight
  * to the DOM, so React never re-renders per frame, the sun rides the horizon in the minimum
  * journey and goes straight up its column in the climb in every browser (Safari cannot

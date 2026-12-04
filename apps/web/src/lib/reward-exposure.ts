@@ -1,7 +1,7 @@
 import type { Action, RewardRowProjection } from "./reward-row-projection";
 
 /*
- * The Sun Arc mapping (docs/frontend/rewards-exposure-card.md "The mapping"): one pure function
+ * The Sun Arc mapping: one pure function
  * from a RewardRowProjection to a stage and two picture values, both 0 to 1.
  *
  *   h  across: the share of the way to the minimum (the fill of the minimum or monthly-minimum
