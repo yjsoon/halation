@@ -306,6 +306,9 @@ struct RegisterView: View {
   @State private var deleteError: String?
   @State private var pendingRowAction: PendingRow?
   @SceneStorage("howmuch.register.scheduledExpanded") private var expandedScheduleAccountIDs = ""
+  /// Draws the register with UIKit rows (`RegisterCollectionList`). Off by
+  /// default until it matches the SwiftUI list everywhere.
+  @AppStorage(RegisterCollectionList.switchKey) private var uikitListSwitch = false
   @State private var editingSchedule: ScheduledTransaction?
   /// Rows picked to add up, by id; nil outside selection mode. Rows are kept
   /// so a pick survives a search or filter that hides it.
@@ -314,6 +317,7 @@ struct RegisterView: View {
   @State private var mastheadMetrics = RegisterMastheadMetrics()
   @Environment(\.dynamicTypeSize) private var mastheadTypeSize
   @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+  @State private var isNarrow = false
   @Environment(RootChromeState.self) private var chrome: RootChromeState?
 
   init(
@@ -360,6 +364,14 @@ struct RegisterView: View {
     )
     let prefetchRowID = olderPagePrefetchRowID(snapshot)
     let masthead = scopedAccount.flatMap { mastheadScene(account: $0, rewards: model.registerRewards(forAccount: $0.id)) }
+    Group {
+      if usesUIKitList {
+        RegisterCollectionList(
+          model: uikitListModel(snapshot, ledger: ledger, prefetchRowID: prefetchRowID),
+          actions: uikitListActions(prefetchRowID: prefetchRowID, tracksSky: masthead != nil),
+          bar: usesUIKitBar ? uikitBar(counts) : nil
+        )
+      } else {
     List {
       workingBalanceSection(ledger: ledger)
       loadingOrFilterSections(snapshot, ledgerIsEmpty: ledger.isEmpty)
@@ -391,6 +403,14 @@ struct RegisterView: View {
     // (a 70pt Approve opened 420pt).
     // On iPhone the List draws a swiped row past its own edge without this.
     .scrollClipDisabled(false)
+    .onScrollGeometryChange(for: CGPoint.self) { geometry in
+      CGPoint(x: geometry.contentInsets.top, y: geometry.contentOffset.y + geometry.contentInsets.top)
+    } action: { [mastheadMetrics] _, value in
+      mastheadMetrics.topInset = value.x
+      mastheadMetrics.offset = value.y
+    }
+      }
+    }
     .padding(.horizontal, RegisterCard.inset)
     // After the inset, so the sunrise runs edge to edge behind the inset rows.
     .background {
@@ -410,20 +430,19 @@ struct RegisterView: View {
     // what is going on; a title between them got clipped.
     .navigationTitle(selection == nil ? title : "")
     .navigationBarTitleDisplayMode(.inline)
-    .onScrollGeometryChange(for: CGPoint.self) { geometry in
-      CGPoint(x: geometry.contentInsets.top, y: geometry.contentOffset.y + geometry.contentInsets.top)
-    } action: { [mastheadMetrics] _, value in
-      mastheadMetrics.topInset = value.x
-      mastheadMetrics.offset = value.y
-    }
+    .onGeometryChange(for: Bool.self) { $0.size.width < 380 } action: { isNarrow = $0 }
     .toolbar {
-      if selection == nil, let account = scopedAccount {
+      if selection == nil, !usesUIKitBar, let account = scopedAccount {
         ToolbarItem(placement: .principal) {
           Button {
             editingAccount = account
           } label: {
             HStack(spacing: 6) {
-              Text(account.displayIcon)
+              // A narrow window (iPhone SE, iPad beside another app) gives the name the icon's room,
+              // for every account, so titles do not differ by name length.
+              if !isNarrow {
+                Text(account.displayIcon)
+              }
               Text(account.name)
                 .font(.headline)
                 .lineLimit(1)
@@ -452,7 +471,7 @@ struct RegisterView: View {
           .disabled(model.isApprovalInFlight)
         }
       }
-      if !showsSearch {
+      if !showsSearch, !usesUIKitBar {
         ToolbarItem(placement: .topBarTrailing) {
           Button {
             showsSearch = true
@@ -469,6 +488,7 @@ struct RegisterView: View {
           selectAllButton(selection, listed: selectableRows(snapshot))
         }
       }
+      if !usesUIKitBar {
       ToolbarItemGroup(placement: .topBarTrailing) {
         // A wide bar has room to show Select; on iPhone it sits first in the
         // menu, and a long press on any row starts it too.
@@ -484,6 +504,7 @@ struct RegisterView: View {
         } else {
           registerOverflowMenu(counts)
         }
+      }
       }
     }
     // Select All takes the back button's place; Done is the way out.
@@ -1890,7 +1911,7 @@ struct RegisterView: View {
     if model.ledgerPhase != .loaded || model.isFillingHorizon {
       return "Last reconciled: …"
     }
-    return "Not reconciled yet"
+    return "Not reconciled"
   }
 
   private func currentBalance(for account: Account, ledger: [Transaction]) -> Int {
@@ -1929,6 +1950,22 @@ struct RegisterView: View {
 
   @ViewBuilder
   private func scheduledDisclosureSection(_ snapshot: RegisterSnapshot) -> some View {
+    scheduledDisclosureHeader(snapshot)
+    if showsScheduledDays(snapshot) {
+      ForEach(snapshot.disclosureDateSections) { section in
+        dateSection(section)
+      }
+    }
+  }
+
+  /// Whether the expanded Scheduled disclosure lists its dated rows.
+  private func showsScheduledDays(_ snapshot: RegisterSnapshot) -> Bool {
+    !showingUnapprovedQueue && !(showsScheduledFailure && snapshot.disclosureDateSections.isEmpty)
+      && snapshot.scheduledDisclosureCount > 0 && isScheduledExpanded
+  }
+
+  @ViewBuilder
+  private func scheduledDisclosureHeader(_ snapshot: RegisterSnapshot) -> some View {
     if !showingUnapprovedQueue, showsScheduledFailure, snapshot.disclosureDateSections.isEmpty {
       Section {
         Button {
@@ -2000,11 +2037,6 @@ struct RegisterView: View {
         .accessibilityLabel("Scheduled")
         .accessibilityValue("\(isScheduledExpanded ? "Expanded" : "Collapsed"), \(snapshot.scheduledDisclosureCount)")
         .accessibilityHint(isScheduledExpanded ? "Collapses scheduled transactions." : "Expands scheduled transactions.")
-      }
-      if isScheduledExpanded {
-        ForEach(snapshot.disclosureDateSections) { section in
-          dateSection(section)
-        }
       }
     }
   }
@@ -3259,5 +3291,277 @@ private extension View {
       .listRowInsets(EdgeInsets())
       .listRowBackground(Color.clear)
       .listRowSeparator(.hidden)
+  }
+}
+
+// MARK: UIKit list (behind `RegisterCollectionList.switchKey`)
+
+extension RegisterView {
+  /// Accessibility text sizes keep the SwiftUI list, whose rows stack.
+  fileprivate var usesUIKitList: Bool {
+    uikitListSwitch && !mastheadTypeSize.isAccessibilitySize
+  }
+
+  /// The UIKit list also draws the bar, except while selecting and in the
+  /// approval inbox, whose bars SwiftUI keeps.
+  fileprivate var usesUIKitBar: Bool {
+    usesUIKitList && selection == nil && !showingUnapprovedQueue
+  }
+
+  fileprivate func uikitBar(_ counts: RegisterFilterCounts) -> RegisterBarItems {
+    var bar = RegisterBarItems()
+    if let account = scopedAccount {
+      bar.accountTitle = isNarrow ? account.name : "\(account.displayIcon) \(account.name)"
+      bar.openAccount = { editingAccount = account }
+    }
+    bar.showsSelect = horizontalSizeClass == .regular
+    bar.select = { startSelecting() }
+    bar.showsSearch = !showsSearch
+    bar.search = {
+      showsSearch = true
+      isSearchPresented = true
+    }
+    let filters = showsRegisterFilterMenu(counts)
+    if let account = scopedAccount {
+      bar.menuLabel = "Actions for \(account.name)"
+      bar.menuHint = accountOverflowHint(account, counts: counts)
+    } else {
+      bar.menuLabel = "Register actions"
+      if scope != .unapproved, !model.accounts.isEmpty {
+        bar.menuHint = filters ? "Filters, select, and reconcile." : "Select and reconcile."
+      } else {
+        bar.menuHint = filters ? "Filters and select." : "Select transactions."
+      }
+    }
+    bar.menu = { uikitOverflowMenu(counts) }
+    return bar
+  }
+
+  /// `registerOverflowMenu`, item for item.
+  private func uikitOverflowMenu(_ counts: RegisterFilterCounts) -> [UIMenuElement] {
+    func action(_ title: String, _ image: String, attributes: UIMenuElement.Attributes = [], _ run: @escaping () -> Void) -> UIAction {
+      UIAction(title: title, image: UIImage(systemName: image), attributes: attributes) { _ in run() }
+    }
+    let select = action("Select Transactions", "checklist") { startSelecting() }
+    let filters = showsRegisterFilterMenu(counts) ? uikitFilterItems(counts) : []
+    var groups: [[UIMenuElement]] = [[select]]
+    if let account = scopedAccount {
+      var accountItems: [UIMenuElement] = [action("Edit Account", "pencil") { editingAccount = account }]
+      if !account.closed {
+        let favourite = model.isAccountFavourite(account.id)
+        accountItems.append(action(favourite ? "Remove from Favourites" : "Add to Favourites", favourite ? "star.slash" : "star") {
+          model.toggleAccountFavourite(account.id)
+        })
+      }
+      accountItems.append(action("Groups…", "folder") { membershipsAccount = account })
+      groups.append(accountItems)
+      if !filters.isEmpty { groups.append(filters) }
+      groups.append([action("Reconcile", "checkmark.circle") { isShowingReconciliation = true }])
+    } else if scope != .unapproved, !model.accounts.isEmpty {
+      if !filters.isEmpty { groups.append(filters) }
+      groups.append([action("Reconcile", "checkmark.circle") { isShowingReconciliation = true }])
+    } else if !filters.isEmpty {
+      groups.append(filters)
+    }
+    return groups.map { UIMenu(options: .displayInline, children: $0) }
+  }
+
+  /// The filter toggles, which keep the menu open like the SwiftUI ones.
+  private func uikitFilterItems(_ counts: RegisterFilterCounts) -> [UIMenuElement] {
+    func toggle(_ title: String, _ image: String, _ binding: Binding<Bool>) -> UIAction {
+      UIAction(title: title, image: UIImage(systemName: image), attributes: .keepsMenuPresented, state: binding.wrappedValue ? .on : .off) { action in
+        action.state = action.state == .on ? .off : .on
+        withAnimation(Theme.Motion.standard) { binding.wrappedValue.toggle() }
+      }
+    }
+    var items: [UIMenuElement] = []
+    if scope != .unapproved, counts.unapproved > 0 || unapprovedOnly {
+      items.append(toggle(reviewNewMenuTitle(counts.unapproved), "tray", $unapprovedOnly))
+    }
+    if counts.uncleared > 0 || unclearedOnly {
+      items.append(toggle(unclearedMenuTitle(counts.uncleared), "circle", $unclearedOnly))
+    }
+    if counts.uncategorised > 0 || uncategorisedOnly {
+      items.append(toggle(uncategorisedMenuTitle(counts.uncategorised), "tag.slash", $uncategorisedOnly))
+    }
+    if counts.toConfirm > 0 || toConfirmOnly {
+      items.append(toggle(toConfirmMenuTitle(counts.toConfirm), "circle.dashed", $toConfirmOnly))
+    }
+    if counts.toClaim > 0 || toClaimOnly {
+      items.append(toggle(toClaimMenuTitle(counts.toClaim), "doc.text", $toClaimOnly))
+    }
+    return items
+  }
+
+  /// SwiftUI content for a hosted cell. A hosting configuration does not
+  /// inherit this view's environment, so the model and chrome go in here.
+  private func hosted(_ id: String, _ content: some View) -> (id: String, row: RegisterListModel.Row) {
+    (id, .hosted(AnyView(VStack(spacing: 0) { content }.environment(model).environment(chrome))))
+  }
+
+  fileprivate func uikitListModel(_ snapshot: RegisterSnapshot, ledger: [Transaction], prefetchRowID: String?) -> RegisterListModel {
+    var list = RegisterListModel()
+    if scopedAccount != nil {
+      list.blocks.append(.init(id: "balance", rows: [hosted("balance", workingBalanceSection(ledger: ledger))]))
+    }
+    let showsLoading = ledger.isEmpty && model.ledgerPhase != .loaded
+    if showsLoading || (scope != .unapproved && activeRegisterFilterSummary != nil) || (isNarrowed && snapshot.transactionCount > 0) {
+      list.blocks.append(.init(id: "filters", rows: [hosted("filters", loadingOrFilterSections(snapshot, ledgerIsEmpty: ledger.isEmpty))]))
+    }
+    if !showingUnapprovedQueue, (showsScheduledFailure && snapshot.disclosureDateSections.isEmpty) || snapshot.scheduledDisclosureCount > 0 {
+      list.blocks.append(.init(id: "scheduled", rows: [hosted("scheduled", scheduledDisclosureHeader(snapshot))]))
+    }
+    if showsScheduledDays(snapshot) {
+      for section in snapshot.disclosureDateSections {
+        list.blocks.append(uikitDateBlock("u-\(section.date)", section, isFirst: false, isLast: false))
+      }
+    }
+    for section in snapshot.currentDateSections {
+      list.blocks.append(uikitDateBlock(
+        "d-\(section.date)", section,
+        isFirst: section.id == snapshot.currentDateSections.first?.id,
+        isLast: section.id == snapshot.currentDateSections.last?.id
+      ))
+    }
+    list.blocks.append(.init(id: "tail", rows: [hosted("tail", Group {
+      searchCoverageSection(snapshot)
+      emptyRegisterSection(snapshot)
+      olderTransactionsErrorSection
+      loadOlderTransactionsSection(snapshot)
+    }
+    // The List's default row margins, which a hosted cell does not add.
+    .padding(.vertical, 11))]))
+    return list
+  }
+
+  /// One day as `dateSection` lays it out: pending, transactions, schedules.
+  private func uikitDateBlock(_ id: String, _ section: RegisterSnapshot.DateSection, isFirst: Bool, isLast: Bool) -> RegisterListModel.Block {
+    let lastScheduleID = isLast ? section.schedules.last?.id : nil
+    let lastTransactionID = isLast && section.schedules.isEmpty ? section.transactions.last?.id : nil
+    let lastPendingID = isLast && section.schedules.isEmpty && section.transactions.isEmpty ? section.pending.last?.id : nil
+    var rows: [(id: String, row: RegisterListModel.Row)] = []
+    for row in section.pending {
+      rows.append(hosted("p-\(row.id)", PendingTransactionRow(
+        row: row,
+        showsAccount: showsAccount,
+        currencyFormat: model.currencyFormat,
+        onRejectedTap: { pendingRowAction = row }
+      )
+      .registerRowChrome(closesCard: row.id == lastPendingID)))
+    }
+    for transaction in section.transactions {
+      let values = RegisterRowValues(
+        transaction: transaction,
+        showsAccount: showsAccount,
+        currencyFormat: model.currencyFormat,
+        syncStatus: model.syncStatus(forTransactionID: transaction.id),
+        isSelected: selection.map { $0[transaction.id] != nil },
+        closesCard: transaction.id == lastTransactionID
+      )
+      rows.append((transaction.id, .transaction(values, transaction)))
+    }
+    for schedule in section.schedules {
+      let content = AnyView(VStack(spacing: 0) {
+        scheduleRow(schedule, showsNextDate: false, closesCard: schedule.id == lastScheduleID)
+      }.environment(model).environment(chrome))
+      let edit: (() -> UISwipeActionsConfiguration?)? = selection == nil ? {
+        UISwipeActionsConfiguration(actions: [swipeAction("Edit", nil, .gray) { editingSchedule = schedule }])
+      } : nil
+      rows.append(("s-\(schedule.id)-\(section.date)", .hosted(content, trailingSwipe: edit)))
+    }
+    return .init(id: id, date: section.date, roundsHeaderTop: isFirst, rows: rows)
+  }
+
+  fileprivate func uikitListActions(prefetchRowID: String?, tracksSky: Bool) -> RegisterListActions {
+    var actions = RegisterListActions()
+    actions.open = { transaction in
+      if selection != nil {
+        toggleSelection(transaction)
+      } else {
+        editingTransaction = transaction
+      }
+    }
+    actions.changeStatus = { changeStatus($0) }
+    actions.leadingSwipe = { uikitLeadingSwipe($0) }
+    actions.trailingSwipe = { transaction in
+      guard selection == nil else { return nil }
+      return UISwipeActionsConfiguration(actions: [
+        swipeAction("Delete", "trash", Theme.cancellation) { transactionPendingDeletion = transaction },
+      ])
+    }
+    actions.menu = { uikitMenu($0) }
+    actions.prefetchRowID = prefetchRowID
+    actions.loadOlderAhead = { loadOlderAhead(from: $0) }
+    // Only the sunrise reads the offset; writing it on every scroll step
+    // otherwise relaid the whole register.
+    if tracksSky {
+      actions.scrolled = { [mastheadMetrics] value in
+        mastheadMetrics.topInset = value.x
+        mastheadMetrics.offset = value.y
+      }
+    }
+    return actions
+  }
+
+  /// The same leading swipes as the SwiftUI row: the status circle's action,
+  /// then Confirm for an estimate.
+  private func uikitLeadingSwipe(_ transaction: Transaction) -> UISwipeActionsConfiguration? {
+    guard selection == nil else { return nil }
+    var actions: [UIContextualAction] = []
+    switch transaction.registerStatus {
+    case .new:
+      actions.append(swipeAction("Approve", "checkmark", Theme.newStatus) { approve(transaction) })
+    case .uncleared:
+      actions.append(swipeAction("Clear", "checkmark", Theme.inflow) { toggleCleared(transaction) })
+    case .cleared:
+      actions.append(swipeAction("Unclear", "arrow.uturn.backward", .gray) { toggleCleared(transaction) })
+    case .reconciled:
+      break
+    }
+    if transaction.isToConfirm {
+      actions.append(swipeAction("Confirm", "checkmark.seal", Theme.toConfirm) { confirmAmount(transaction) })
+    }
+    return actions.isEmpty ? nil : UISwipeActionsConfiguration(actions: actions)
+  }
+
+  private func swipeAction(_ title: String, _ image: String?, _ tint: Color, _ run: @escaping () -> Void) -> UIContextualAction {
+    let action = UIContextualAction(style: .normal, title: title) { _, _, done in
+      run()
+      done(true)
+    }
+    action.image = image.flatMap { UIImage(systemName: $0) }
+    action.backgroundColor = UIColor(tint)
+    return action
+  }
+
+  /// The SwiftUI row's context menu, item for item.
+  private func uikitMenu(_ transaction: Transaction) -> UIMenu? {
+    guard selection == nil else { return nil }
+    var middle: [UIMenuElement] = []
+    if !transaction.approved {
+      middle.append(UIAction(title: "Approve", image: UIImage(systemName: "checkmark")) { _ in approve(transaction) })
+    }
+    if transaction.isToConfirm {
+      middle.append(UIAction(title: "Confirm Amount", image: UIImage(systemName: "checkmark.seal")) { _ in confirmAmount(transaction) })
+    }
+    middle.append(UIAction(title: "Edit", image: UIImage(systemName: "pencil")) { _ in editingTransaction = transaction })
+    middle.append(UIAction(title: "Duplicate for Today", image: UIImage(systemName: "plus.square.on.square")) { _ in
+      model.presentCapture(
+        CaptureRequest(
+          kind: .draft(TransactionDraft(duplicating: transaction)),
+          connectionFingerprint: model.settings.connectionFingerprint,
+          origin: .presetDraft
+        )
+      )
+    })
+    middle.append(UIAction(title: "Delete", image: UIImage(systemName: "trash"), attributes: .destructive) { _ in
+      transactionPendingDeletion = transaction
+    })
+    return UIMenu(children: [
+      UIMenu(options: .displayInline, children: [
+        UIAction(title: "Select", image: UIImage(systemName: "checkmark.circle")) { _ in startSelecting(with: transaction) },
+      ]),
+      UIMenu(options: .displayInline, children: middle),
+    ])
   }
 }

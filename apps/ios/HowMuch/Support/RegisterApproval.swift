@@ -105,9 +105,8 @@ enum RegisterApproval {
     return Session(confirmed: confirmed, pending: pending)
   }
 
-  static func approveAllLabel(_ count: Int) -> String {
-    "Approve all (\(count))"
-  }
+  /// No count: the totals card below shows it, and the title needs the room.
+  static let approveAllLabel = "Approve all"
 
   static func approvedToast(_ count: Int) -> String {
     "\(count) transaction\(count == 1 ? "" : "s") approved."

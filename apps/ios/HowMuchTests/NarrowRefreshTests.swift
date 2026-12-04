@@ -278,6 +278,25 @@ final class NarrowRefreshTests: XCTestCase {
     }
   }
 
+  /// 2PD-07: a ledger load that starts while a register's horizon fill is in
+  /// flight, as a cold launch does, must still let that fill end. Otherwise the
+  /// register stays blank under "Reconciled …" and no pull clears it.
+  func testLedgerLoadDuringHorizonFillStillEndsTheFill() async {
+    let state = HorizonRefreshProtocol.state
+    let model = makeHorizonModel()
+    await model.refreshAccounts()
+    state.holdNext()
+    model.beginFocusedRegisterAccount("a")
+    let parked = await waitUntil { state.isHeld }
+    XCTAssertTrue(parked)
+    XCTAssertTrue(model.isFillingHorizon)
+    await model.refreshLedger(quiet: true)
+    state.release()
+    let settled = await waitUntil { !model.isFillingHorizon }
+    XCTAssertTrue(settled, "the parked fill must end once its response lands")
+    model.endFocusedRegisterAccount("a")
+  }
+
   private func makeHorizonModel() -> AppModel {
     var settings = APISettings()
     settings.baseURLString = "https://horizon-refresh.test"

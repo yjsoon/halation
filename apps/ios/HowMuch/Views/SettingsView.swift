@@ -198,6 +198,7 @@ struct SettingsView: View {
   /// Whether the server checked by `checkSetupStatus` sends new transactions
   /// to TypeSafe for a category. False until that server says so.
   @State private var categoriserEnabled = false
+  @AppStorage(RegisterCollectionList.switchKey) private var usesUIKitRegister = false
   @State private var planState: PlanState = .idle
   @State private var planRequestID = UUID()
   @State private var isEditingConnection = false
@@ -404,6 +405,20 @@ struct SettingsView: View {
     }
   }
 
+  private var registerSection: some View {
+    Section {
+      Toggle(isOn: $usesUIKitRegister) {
+        Label("Faster register", systemImage: "gauge.with.dots.needle.67percent")
+      }
+      .tint(Theme.accent)
+      .accessibilityIdentifier("faster-register")
+    } header: {
+      Text("Experimental")
+    } footer: {
+      Text("Draws account registers with a quicker list that scrolls smoothly through long histories. It should look the same; turn it off if anything seems wrong.")
+    }
+  }
+
   // MARK: Local mode
 
   /// Local mode has no server session to manage: no sign-in, plan choice or
@@ -424,6 +439,7 @@ struct SettingsView: View {
       assistantSection
       captureSection
       privacySection
+      registerSection
       RemindersSettingsSection()
       DataSection()
     }
@@ -485,6 +501,7 @@ struct SettingsView: View {
       assistantSection
       captureSection
       privacySection
+      registerSection
       RemindersSettingsSection()
       DataSection(isSelectionSaved: exportSelectionSaved)
       if let localArchive {
