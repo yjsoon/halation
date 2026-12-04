@@ -51,3 +51,24 @@ YJ decided the nine held findings and asked for the recommended fixes. This roun
 | 2PD-07 | unit test | `testLedgerLoadDuringHorizonFillStillEndsTheFill` failed: "the parked fill must end once its response lands" | passes; `NarrowRefreshTests` and `RegisterApprovalTests` 20 tests, 0 failures |
 
 2PD-07's cause: a register horizon fill only ended its count if no newer ledger load had started, so a load during a fill (as after a cold launch) left `isFillingHorizon` true for good. Each fill now ends its own token. The cold-launch blank register itself was not reproduced on a simulator in this round.
+
+## Round 3, 4 Dec: the proposals YJ approved
+
+YJ approved the tabled proposals and the follow-up's recommendations. This round builds the six that are small; proposal 7 is tabled again (below).
+
+- Base: `origin/main` `e82c7e36` (the UIKit register is on by default, so every register check here is on the UIKit list). Same Mac and stack as round 2.
+- Before: a build of `e82c7e36`. After: a build of the branch. Both installed in turn on the same simulators, light appearance.
+- Steps: `capture.sh before|after` drives each screen with `axe` (Settings > Skill & Memory; Insights > Money Age; Accounts at `extra-extra-extra-large` on the SE; Organise accounts > Manage Groups and Choose Favourites; Travel Card register, its rewards row, Actions > Reconcile).
+
+| Proposal | Device and state | Before | After |
+| --- | --- | --- | --- |
+| 4 Skill & Memory | 18 Pro, `large` | large title on the beige canvas, white card rows | inline title `Heading 'Skill & Memory'`, the grey grouped list of Settings; the two skill editors also use the grey colours |
+| 5 Money Age | 18 Pro, `large`, by month | September to June as full rows with "—" and "Matched $0.00" | `GenericElement 'September 2026, no activity' [32,604,338,18]` and the same for August, July and June; months with figures unchanged |
+| 6 Shortcut tiles | iPhone SE, `extra-extra-extra-large` | New, Scheduled and All stacked tiles, 106pt each; the first account is off screen | `Button 'Scheduled' [16,199,343,59]`, icon and title in a row; Everyday Account at y 442 on the first screen. The 18 Pro at `large` keeps three tiles side by side |
+| 8 Sheet pass | 18 Pro, `large` | Account Groups white with a large title; Choose Favourites grey with a large title; Reconcile and Rewards card details grey | all four on the beige canvas with small centred titles; New Group, Edit Group, Groups for, Reorder, Payment reminders and Schedule payment the same. Settings stays grey |
+| 10 Reconcile caption | 18 Pro, Travel Card register, minimum met | "Not reconciled" beside the balance | `Button 'Not reconciled'` under the balance, as in the plain header |
+| 13 Dates | iPad Pro, `accessibility-extra-extra-extra-large`, Insights > Net Worth | `StaticText '-$250.00 since 30 Nov 2026'` wrapped as "since 30 / Nov 2026" | `StaticText '-$250.00 since 30\xa0Nov 2026'` wraps as "since / 30 Nov 2026" |
+
+Proposal 7 (sheet actions on the iPhone Duo's outer display), tested on the Duo, closed, portrait, `large`, at `e82c7e36` plus a throwaway change: Settings' Done and Payment reminders' Cancel and Save scroll away with the list (reproduced). A toolbar button with an icon (`Button("Done", systemImage: "checkmark")`) moves into the display's side column and stays after scrolling, but the same button shows ✓ instead of "Done" on the 18 Pro too. `.labelStyle(.titleOnly)` keeps the word and scrolls away; `.labelStyle(.titleAndIcon)` still draws only the icon. Keeping words (IP-18) and visible actions needs an outer-display check, which the system does not document, across 52 toolbar actions in 20 files. Not small, so tabled; the throwaway change was not kept.
+
+HowMuchTests on the branch, iPhone 18 Pro: "Executed 825 tests, with 1 test skipped and 0 failures (0 unexpected)". No test compared the date strings, so none changed.
