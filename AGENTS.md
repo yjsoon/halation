@@ -10,3 +10,7 @@ Scripts and tests enforce what can be checked: `scripts/check.sh`, `scripts/land
 - Installing or publishing external skills.
 
 Never: force-push; amend, rebase or delete pushed commits or branches; change the Apple team, bundle identifier or signing to get past a blocker; create Cloudflare resources or change bindings because Wrangler is signed in to the wrong account (switch account instead); write to a frozen `howmuch-production` D1 database (production is `howmuch-production-sg`, env `tk`); move the `soon.sg` zone out of the YJ account.
+
+## Landing on main
+
+No pull requests and no independent reviews. The thread's lead session has standing permission to land each finished round of its own work: commit only that round, rebase unpushed commits onto `origin/main`, then run `scripts/land.sh`, which checks and pushes. Land only through git, never through the GitHub API or MCP file tools. Subagents never land, and no session lands another thread's work. In any other checkout, ask YJ. Report the pushed SHA, the checks with their decisive output, and anything left unfixed.
