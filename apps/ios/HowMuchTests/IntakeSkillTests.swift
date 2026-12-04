@@ -1,7 +1,8 @@
 import XCTest
 @testable import HowMuch
 
-/// Expectations come from docs/plans/share-intake.md sections 4, 7.6, 8 and 9,
+/// Expectations come from the owner's decisions (docs/plans/share-intake.md
+/// section 4) and the agreed rule, skill file and learning behaviour,
 /// not from the rule engine's code. Failure modes these tests exist for (the
 /// Share-to-Halation E2E flows cannot reach them cheaply):
 /// - a less specific rule silently recategorising a row a more specific one owns;
@@ -712,7 +713,7 @@ final class IntakeSkillTests: XCTestCase {
     XCTAssertEqual(rename.rule(scope: .payee).then, .renamePayee("Coffee corner"))
   }
 
-  // The single-account default is proven by the Remember run in .amp/in/artifacts/share-intake/f9f98de/; these are the cases it does not reach.
+  // The cases a single-account batch does not reach.
   func testAllAccountsChoiceIsNotBoundToTheAccountAndAMixedBatchDefaultsToThePayee() throws {
     let one = applied(payee: "KOPITIAM AMK", proposedCategory: nil, category: eatingOut, account: altitude)
     let single = try XCTUnwrap(IntakeRuleSuggester.suggest(applied: [one], jobID: UUID(), skill: IntakeSkill(), now: now))

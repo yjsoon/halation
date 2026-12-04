@@ -2,7 +2,7 @@
  * Rewards board ("Exposure"). Imported by pages/Rewards.tsx, and by components/RegisterMasthead.tsx for the
  * account register's sunrise header.
  *
- * Each card is a small photograph, the Sun Arc (docs/frontend/rewards-exposure-card.md).
+ * Each card is a small photograph, the Sun Arc.
  * The way to the minimum is across: the light spreads left to right to a faint
  * hairline marker and the sun rides the horizon beside it (--rw-h). Past it the sun
  * climbs, from just above the ground to off the top edge at the cap (--rw-v). A

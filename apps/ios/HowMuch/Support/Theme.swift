@@ -140,8 +140,8 @@ struct RewardTonePalette {
 }
 
 extension Theme {
-  /// Shared metrics for Add/Edit transaction card rows. Matches the intake
-  /// mockup (`docs/frontend/intake-ui.html`): 28pt icon column, 12pt gap,
+  /// Shared metrics for Add/Edit transaction card rows, from the intake
+  /// mockup: 28pt icon column, 12pt gap,
   /// 13/16 padding, 52pt minimum height. Minimum, not a cap — accessibility
   /// sizes may wrap the value under the label and grow the row.
   enum FormRow {

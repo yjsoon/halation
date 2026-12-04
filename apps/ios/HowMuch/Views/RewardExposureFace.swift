@@ -2,7 +2,7 @@ import SwiftUI
 
 // The Rewards Exposure card's picture: a sky, a pair of ridges and a sun, drawn
 // in one Canvas pass. The geometry is `ExposureScene` (Support/RewardExposure.swift);
-// the rules are in docs/frontend/rewards-exposure-card.md.
+// `RewardExposureTests` pins the rules.
 
 extension Theme {
   /// Colours of the Exposure card, from the namespaced `Face` folder in the asset

@@ -3,7 +3,7 @@ import type { Stage } from "./reward-exposure";
 import { formatDate, formatDayMonth } from "./dates";
 
 /*
- * The Skyline board's row rules (docs/frontend/rewards-exposure-card.md "Skyline"): how tall a
+ * The Skyline board's row rules: how tall a
  * stacked row stands and the period's day count for the day rails (the gate row's pace is in rowText).
  * Civil dates are counted from their string parts with Date.UTC, as the projection does.
  */

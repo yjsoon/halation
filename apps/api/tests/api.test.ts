@@ -709,6 +709,11 @@ describe("YNAB-compatible API", () => {
     expect(unfiltered.data.has_more).toBeTrue();
     expect(unfiltered.data.next_offset).toBe(2);
 
+    // The longest search allowed must still run on D1, which caps a LIKE pattern at 50 bytes.
+    const longest = await request(`/v1/plans/plan-test/transactions?q=${"f".repeat(200)}`);
+    expect(longest.status).toBe(200);
+    expect((await longest.json()).data.transactions).toEqual([]);
+
     const tooLong = await request(`/v1/plans/plan-test/transactions?q=${"f".repeat(201)}`);
     expect(tooLong.status).toBe(400);
   });

@@ -52,7 +52,7 @@ bun test
 
 For a checked web build, run `bun run --cwd apps/web build`. It runs TypeScript checking and Vite bundling concurrently and fails if either fails. Use `typecheck` in that package for checking alone; `bundle` alone is not a validation gate. Worker builds and deployments wait for the checked web build.
 
-For iOS builds, use `scripts/ios-xcodebuild.sh` and keep its project-local DerivedData cache; see the [iOS app guide](apps/ios/README.md) and [iOS validation guidance](apps/ios/AGENTS.md). Compare like-for-like actions when measuring incremental builds: switching between `build` and `build-for-testing` can change the products Xcode needs to prepare.
+For iOS builds, use `scripts/ios-xcodebuild.sh` and keep its project-local DerivedData cache; its `--help` covers destinations, caches and testing. Compare like-for-like actions when measuring incremental builds: switching between `build` and `build-for-testing` can change the products Xcode needs to prepare.
 
 During development, select tests for the behaviour you changed instead of rerunning every platform:
 
@@ -62,7 +62,7 @@ bun test apps/api/tests/account-basics.test.ts
 scripts/ios-xcodebuild.sh test -- -only-testing:HowMuchTests/RegisterApprovalTests
 ```
 
-These are scoped feedback loops, not substitutes for affected E2E recipes or the [landing checks](AGENTS.md#landing-work-on-main). Include API tests when changing a shared contract or persisted behaviour. `bun test` still runs the full Bun suite; it does not run iOS tests. The iOS `test` command still rebuilds before running the selected class.
+These are scoped feedback loops, not substitutes for affected E2E recipes or the [landing checks](AGENTS.md#landing-on-main). Include API tests when changing a shared contract or persisted behaviour. `bun test` still runs the full Bun suite; it does not run iOS tests. The iOS `test` command still rebuilds before running the selected class.
 
 Use `bun run check` for the landing checks selected from the diff against `origin/main` (override with `HOWMUCH_CHECK_BASE`). It runs cheap checks before the full Bun suite and prints each command's elapsed time, user/system CPU time and exit status. A failure stops the gate; it never becomes a cached pass.
 
@@ -74,7 +74,7 @@ The repository is laid out as follows:
 - `apps/web`: the browser app.
 - `apps/worker`: the Cloudflare Worker that serves the web app and API from D1.
 - `apps/ios`: the iPhone app, which bundles `apps/api` to run the ledger on the device.
-- `docs`: the [API contract](docs/api-contract.md), [architecture](docs/architecture.md) and [deployment](docs/deployment.md) notes.
+- `docs`: the [API contract](docs/api-contract.md) and [deployment](docs/deployment.md) notes, and guides for people running the app.
 
 ### Hosting and authentication
 

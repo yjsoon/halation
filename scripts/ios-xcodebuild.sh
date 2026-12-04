@@ -7,10 +7,13 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
+# shellcheck source=scripts/lib/ios-tree-fingerprint.sh
+source "$ROOT/scripts/lib/ios-tree-fingerprint.sh"
 
 PROJECT="apps/ios/HowMuch.xcodeproj"
 SCHEME="HowMuch"
 SIM_DERIVED="${HOWMUCH_SIM_DERIVED:-$ROOT/build/xcode/DerivedData-simulator}"
+DEVICE_DERIVED="${HOWMUCH_DEVICE_DERIVED:-$ROOT/build/xcode/DerivedData-device}"
 ARCHIVE_DERIVED="${HOWMUCH_ARCHIVE_DERIVED:-$ROOT/build/xcode/DerivedData-archive}"
 LOG_DIR="${HOWMUCH_XCODE_LOG_DIR:-$ROOT/build/xcode/logs}"
 LOCK_DIR="${HOWMUCH_XCODE_LOCK_DIR:-$ROOT/build/xcode/ios-runner.lock}"
@@ -25,6 +28,11 @@ scripts/ios-xcodebuild.sh — HowMuch agent/CLI xcodebuild
 Usage:
   scripts/ios-xcodebuild.sh doctor
   scripts/ios-xcodebuild.sh build [--generic]
+  scripts/ios-xcodebuild.sh device-build
+                                      unsigned Debug build for generic iOS, to
+                                      check the device architecture compiles;
+                                      it cannot be installed and proves nothing
+                                      about a physical device
   scripts/ios-xcodebuild.sh build-for-testing
   scripts/ios-xcodebuild.sh test-without-building [-- extra xcodebuild args]
                                       reruns existing products; warns, never rebuilds
@@ -38,6 +46,7 @@ Environment:
   SIMULATOR_UDID / HOWMUCH_SIM_UDID / HOWMUCH_SIM_DEVICE
                                       pin destination (UDID preferred)
   HOWMUCH_SIM_DERIVED                 default build/xcode/DerivedData-simulator
+  HOWMUCH_DEVICE_DERIVED              default build/xcode/DerivedData-device
   HOWMUCH_ARCHIVE_DERIVED             default build/xcode/DerivedData-archive
   HOWMUCH_XCODE_JOBS                  default 2 (tunable, not a universal optimum)
   HOWMUCH_XCODE_HEARTBEAT_SECS        default 30
@@ -51,6 +60,20 @@ Simulator signing:
   uses no certificate, provisioning profile, or network, and the product
   cannot run on a device. HOWMUCH_SIM_SIGNING=unsigned restores
   CODE_SIGNING_ALLOWED=NO; the real Keychain test is then expected to fail.
+
+Testing:
+  Use test after any source change. test-without-building runs the products
+  of the last successful build, however old, and says when they were linked.
+  A run that reports 0 tests, or a test log with no build-for-testing log
+  ending exit=0 before it, did not test this worktree. Both test commands
+  switch on the simulator's accessibility settings first: without them SwiftUI
+  exposes no accessibility elements and the snapshot suites read empty lists.
+  A Mac satellite mirrors the checkout without .git, so scripts/check.sh
+  cannot run there. Run test here, copy its test-without-building log back
+  and pass it to scripts/check.sh as HOWMUCH_IOS_TEST_LOG.
+  One xcodebuild owner per checkout: a second run exits 75 while the first
+  holds build/xcode/ios-runner.lock. Signed archives and uploads belong to
+  scripts/speedflight.sh and need an explicit request (docs/speedflight.md).
 
 Examples:
   scripts/ios-xcodebuild.sh build
@@ -71,6 +94,19 @@ need_darwin() {
 
 mkdir_build() {
   mkdir -p "$SIM_DERIVED" "$ARCHIVE_DERIVED" "$LOG_DIR" "$(dirname "$LOCK_DIR")"
+}
+
+# The snapshot harness (SnapshotSurface) reads SwiftUI accessibility elements.
+# A new simulator exposes none until these two settings are on, and every
+# lookup then returns an empty list. The settings persist on the simulator.
+enable_simulator_accessibility() {
+  [[ -n "${DEST_UDID:-}" ]] || return 0
+  local key
+  xcrun simctl bootstatus "$DEST_UDID" -b >/dev/null
+  for key in AccessibilityEnabled ApplicationAccessibilityEnabled; do
+    xcrun simctl spawn "$DEST_UDID" defaults write com.apple.Accessibility "$key" -bool true
+  done
+  echo "runner: simulator accessibility enabled on $DEST_UDID"
 }
 
 pressure_line() {
@@ -331,6 +367,8 @@ run_xcodebuild_with_heartbeat() {
   {
     echo "=== start $start_iso action=$action ==="
     echo "=== cwd=$ROOT ==="
+    # scripts/check.sh on Linux accepts this log as proof for the same sources.
+    echo "=== tree=$(ios_tree_fingerprint "$ROOT") ==="
     echo "=== destination=$DEST_SPEC derivedData=$SIM_DERIVED jobs=$JOBS ==="
     echo "=== $(pressure_line) ==="
     echo "=== argv: xcodebuild $* ==="
@@ -471,6 +509,28 @@ cmd_build() {
   xcode_invocation build build
 }
 
+# Compiles for the device architecture only. Unsigned, so it cannot be
+# installed; it has its own DerivedData so it never disturbs simulator products.
+cmd_device_build() {
+  need_darwin
+  mkdir_build
+  mkdir -p "$DEVICE_DERIVED"
+  acquire_lock
+  DEST_SPEC='generic/platform=iOS'
+  DEST_UDID=""
+  echo "runner: unsigned device-architecture build; not installable and not evidence of device behaviour"
+  SIM_DERIVED="$DEVICE_DERIVED" run_xcodebuild_with_heartbeat device-build \
+    -project "$PROJECT" \
+    -scheme "$SCHEME" \
+    -configuration Debug \
+    -destination "$DEST_SPEC" \
+    -derivedDataPath "$DEVICE_DERIVED" \
+    -jobs "$JOBS" \
+    COMPILER_INDEX_STORE_ENABLE=NO \
+    CODE_SIGNING_ALLOWED=NO \
+    build
+}
+
 cmd_build_for_testing() {
   prepare_build 0
   xcode_invocation build-for-testing build-for-testing
@@ -484,6 +544,7 @@ cmd_test_without_building() {
   fi
   echo "warning: test-without-building reruns existing products without rebuilding" >&2
   echo "warning: HowMuchTests last linked $(test_product_mtime); edits since the last successful build are not under test. Use test after source changes." >&2
+  enable_simulator_accessibility
   xcode_invocation test-without-building test-without-building "$@"
 }
 
@@ -500,6 +561,7 @@ cmd_test() {
   # deleted-file changes that an mtime check would miss. Use
   # test-without-building to reuse products deliberately.
   echo "runner: build-for-testing succeeded; products match this worktree (HowMuchTests last linked $(test_product_mtime))"
+  enable_simulator_accessibility
   xcode_invocation test-without-building test-without-building "$@"
 }
 
@@ -511,6 +573,7 @@ main() {
     destination) cmd_destination ;;
     app-path) cmd_app_path ;;
     build) cmd_build "$@" ;;
+    device-build) cmd_device_build ;;
     build-for-testing) cmd_build_for_testing "$@" ;;
     test-without-building)
       if [[ "${1:-}" == -- ]]; then shift; fi

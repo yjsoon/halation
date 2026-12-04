@@ -33,11 +33,3 @@ apps/worker/wrangler.self-host.*
 .amp/in/artifacts/**/*.mp4
 .amp/in/artifacts/**/*.webm
 .amp/in/artifacts/**/*.mov
-.cursor/skills/verify-howmuch/artifacts/**/*.png
-.cursor/skills/verify-howmuch/artifacts/**/*.jpg
-.cursor/skills/verify-howmuch/artifacts/**/*.jpeg
-.cursor/skills/verify-howmuch/artifacts/**/*.gif
-.cursor/skills/verify-howmuch/artifacts/**/*.webp
-.cursor/skills/verify-howmuch/artifacts/**/*.mp4
-.cursor/skills/verify-howmuch/artifacts/**/*.webm
-.cursor/skills/verify-howmuch/artifacts/**/*.mov

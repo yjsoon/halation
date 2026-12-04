@@ -20,6 +20,28 @@ const originalFetch = globalThis.fetch;
 afterEach(() => { globalThis.fetch=originalFetch; for (const db of databases.splice(0)) db.close(); });
 
 describe("D1 foundation", () => {
+  // Failure mode: a statement that plain SQLite accepts and D1 refuses passes
+  // every local test and fails on the Worker. Limits from
+  // https://developers.cloudflare.com/d1/platform/limits/.
+  test("the local D1 refuses statements that break D1's limits", async () => {
+    const d1 = fakeD1Binding(sqlite());
+    const marks = (count: number) => Array(count).fill("?").join(",");
+    expect(await d1.prepare(`SELECT 1 AS ok WHERE 0 IN (${marks(100)})`).bind(...Array(100).fill(1)).first()).toBeNull();
+    expect(() => d1.prepare(`SELECT 1 WHERE 0 IN (${marks(101)})`).bind(...Array(101).fill(1))).toThrow("100 bound parameters");
+
+    const like = (pattern: string) => d1.prepare("SELECT ? LIKE ? AS hit").bind("x".repeat(60), pattern).first<{ hit: number }>();
+    expect(await like(`%${"x".repeat(48)}%`)).toEqual({ hit: 1 });
+    expect(() => like(`%${"x".repeat(49)}%`)).toThrow("50 bytes");
+    // The limit is bytes, not characters: 17 three-byte characters are 51 bytes.
+    expect(() => like("\u6771".repeat(17))).toThrow("50 bytes");
+    expect(() => d1.prepare("SELECT 1 WHERE ? GLOB ?").bind("a", "*".repeat(51))).toThrow("50 bytes");
+    // A parameter that is not the pattern may be any length.
+    expect(await d1.prepare("SELECT ? LIKE 'x%' AS hit").bind("x".repeat(500)).first()).toEqual({ hit: 1 });
+    await expect(d1.prepare(`SELECT 'a' LIKE '${"a".repeat(51)}'`).first()).rejects.toThrow("50 bytes");
+    // A pattern assembled in SQL hides its length, so it is refused outright.
+    expect(() => d1.prepare("SELECT 'a' LIKE '%' || ? || '%'").bind("a")).toThrow("one parameter");
+  });
+
   test("unique live import_id cleanup recalculates denormalized account balances", async () => {
     const db = sqlite();
     for (const path of ["../d1-migrations/0001_initial.sql", "../d1-migrations/0002_password_auth.sql", "../d1-migrations/0003_allow_duplicate_payee_names.sql", "../d1-migrations/0004_ynab_raw_objects.sql", "../d1-migrations/0005_plan_month_assignments.sql", "../d1-migrations/0006_plan_month_category_targets.sql", "../d1-migrations/0007_scheduled_transaction_edits.sql", "../d1-migrations/0008_scheduled_transaction_snapshot_assertions.sql", "../d1-migrations/0009_account_reconciliation_assertions.sql"]) {

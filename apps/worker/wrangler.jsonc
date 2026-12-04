@@ -39,7 +39,7 @@
     "migrations_dir": "../api/d1-migrations"
   }],
   "env": {
-    // Local development and verify-howmuch only: `wrangler dev --env local`
+    // Local development and scripts/control-howmuch only: `wrangler dev --env local`
     // with a local D1 database (`--persist-to`). Never deploy it. It must
     // not set HOWMUCH_REDIRECT_TARGET, and its database ID is a placeholder
     // so it can never reach a real database.

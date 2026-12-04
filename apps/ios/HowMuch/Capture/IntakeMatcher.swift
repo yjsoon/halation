@@ -35,7 +35,7 @@ extension IntakeCandidateRow {
 }
 
 /// Decides add versus fix for what was read from a document, deterministically
-/// and after extraction (docs/plans/share-intake.md section 6). Pure: the same
+/// and after extraction. Pure: the same
 /// input gives the same proposals, and a proposal only ever names rows that
 /// were passed in.
 ///

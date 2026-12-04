@@ -7,7 +7,7 @@ import XCTest
 /// Only the mapping is isolated here. The fixture cards in the Rewards recipe
 /// reach a handful of points on it; these tests reach the hand-overs, the
 /// clamps and the partial-block cap that no fixture can sweep. Expected values
-/// come from `docs/frontend/rewards-exposure-card.md`, never from the
+/// were worked out by hand from the card's rules, never from the
 /// implementation. The failure modes they guard: a tier mixed into the minimum
 /// journey, a cap climb measured from zero (a jump at the minimum), a reached
 /// tier ignored (a jump at the tier), a further tier sinking the sun, a value

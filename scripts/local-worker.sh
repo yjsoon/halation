@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Runs the real Worker locally (`apps/worker`, env `local`) over a local D1
-# database kept in STATE_DIR. Used by `bun run dev:stack` and verify-howmuch's
-# control-howmuch, so local development runs the code production runs.
+# database kept in STATE_DIR. Used by `bun run dev:stack` and
+# scripts/control-howmuch, so local development runs the code production runs.
 #
 #   scripts/local-worker.sh prepare STATE_DIR [PLAN_NAME]
 #     Apply the D1 migrations. With PLAN_NAME, create plan `local-plan` with

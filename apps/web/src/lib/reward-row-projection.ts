@@ -5,9 +5,8 @@ import { formatMoney } from "./money";
  * What one Rewards row says, derived only from the report. A port of
  * apps/ios/HowMuch/Support/RewardRowProjection.swift (RewardRowProjection, RewardRowText,
  * RewardsBoardSummary), so both platforms print the same words for the same report. The
- * precedence, wording, rounding and deadlines are the agreed filled-rows spec's
- * (docs/plans/rewards-filled-rows-agreed-spec.md); the picture (docs/frontend/rewards-exposure-card.md)
- * is mapped from this projection in reward-exposure.ts.
+ * precedence, wording, rounding and deadlines are pinned by reward-row-projection.test.ts; the
+ * picture is mapped from this projection in reward-exposure.ts.
  *
  * Civil dates are read as string parts and counted with Date.UTC, never a local Date, so no
  * device zone or daylight-saving change can move a day.
