@@ -1528,7 +1528,7 @@ final class AppModel {
 
   func approveAllTitle(for rows: [Transaction]) -> String? {
     let count = eligibleApprovalCount(in: rows)
-    return count == 0 ? nil : RegisterApproval.approveAllLabel(count)
+    return count == 0 ? nil : RegisterApproval.approveAllLabel
   }
 
   /// The commands this connection owns. Commands stamped for another
