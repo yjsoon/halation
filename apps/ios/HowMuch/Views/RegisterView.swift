@@ -306,9 +306,9 @@ struct RegisterView: View {
   @State private var deleteError: String?
   @State private var pendingRowAction: PendingRow?
   @SceneStorage("howmuch.register.scheduledExpanded") private var expandedScheduleAccountIDs = ""
-  /// Draws the register with UIKit rows (`RegisterCollectionList`). Off by
-  /// default until it matches the SwiftUI list everywhere.
-  @AppStorage(RegisterCollectionList.switchKey) private var uikitListSwitch = false
+  /// Draws the register with UIKit rows (`RegisterCollectionList`). Settings
+  /// can turn it off.
+  @AppStorage(RegisterCollectionList.switchKey) private var uikitListSwitch = RegisterCollectionList.isOnByDefault
   @State private var editingSchedule: ScheduledTransaction?
   /// Rows picked to add up, by id; nil outside selection mode. Rows are kept
   /// so a pick survives a search or filter that hides it.
