@@ -199,7 +199,7 @@ struct ReflectView: View {
         .accessibilityHidden(true)
         VStack(alignment: .leading, spacing: 8) {
           ForEach(rows.prefix(5).enumerated(), id: \.element.id) { index, group in
-            layout {
+            MoneyRow { stacks in
               HStack(spacing: 8) {
                 Circle()
                   .fill(Theme.chartColour(index))
@@ -209,22 +209,19 @@ struct ReflectView: View {
                   .foregroundStyle(Theme.textPrimary)
                   .lineLimit(stacks ? nil : 1)
               }
-              if !stacks {
-                Spacer()
-              }
+            } figure: { stacks in
               Text(MoneyCodec.displayString(for: abs(group.amount), currencyFormat: model.currencyFormat))
                 .font(.subheadline)
                 .monospacedDigit()
                 .foregroundStyle(Theme.textPrimary)
-                .lineLimit(stacks ? 1 : nil)
-                .minimumScaleFactor(stacks ? 0.5 : 1)
+                .moneyFigure(stacks)
                 // Under the name, past the colour dot.
                 .padding(.leading, stacks ? 16 : 0)
             }
           }
           if rows.count > 5 {
             let remainder = rows.dropFirst(5).map { abs($0.amount) }.saturatingSum()
-            layout {
+            MoneyRow { stacks in
               HStack(spacing: 8) {
                 Circle()
                   .fill(Color.secondary.opacity(0.4))
@@ -233,15 +230,12 @@ struct ReflectView: View {
                   .font(.subheadline)
                   .foregroundStyle(.secondary)
               }
-              if !stacks {
-                Spacer()
-              }
+            } figure: { stacks in
               Text(MoneyCodec.displayString(for: remainder, currencyFormat: model.currencyFormat))
                 .font(.subheadline)
                 .monospacedDigit()
                 .foregroundStyle(.secondary)
-                .lineLimit(stacks ? 1 : nil)
-                .minimumScaleFactor(stacks ? 0.5 : 1)
+                .moneyFigure(stacks)
                 // Under the name, past the colour dot.
                 .padding(.leading, stacks ? 16 : 0)
             }
@@ -290,30 +284,24 @@ struct ReflectView: View {
 
         // Accessibility sizes put each figure under its label, and a figure
         // that is still too wide shrinks instead of breaking inside the number.
-        let stacks = dynamicTypeSize.isAccessibilitySize
-        let figureRow = stacks
-          ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
-          : AnyLayout(HStackLayout())
-        figureRow {
+        MoneyRow(stackedSpacing: 2) { _ in
           Text("Assets")
             .foregroundStyle(Theme.accent)
-          if !stacks { Spacer() }
+        } figure: { stacks in
           Text(MoneyCodec.displayString(for: assets, currencyFormat: model.currencyFormat))
             .monospacedDigit()
             .foregroundStyle(Theme.textPrimary)
-            .lineLimit(1)
-            .minimumScaleFactor(0.5)
+            .moneyFigure(stacks)
         }
         .font(.subheadline)
-        figureRow {
+        MoneyRow(stackedSpacing: 2) { _ in
           Text("Debts")
             .foregroundStyle(Theme.outflow)
-          if !stacks { Spacer() }
+        } figure: { stacks in
           Text(MoneyCodec.displayString(for: debts, currencyFormat: model.currencyFormat))
             .monospacedDigit()
             .foregroundStyle(Theme.textPrimary)
-            .lineLimit(1)
-            .minimumScaleFactor(0.5)
+            .moneyFigure(stacks)
         }
         .font(.subheadline)
 

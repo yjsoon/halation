@@ -2927,17 +2927,12 @@ private struct PendingTransactionRow: View {
   let showsAccount: Bool
   let currencyFormat: CurrencyFormat?
   let onRejectedTap: () -> Void
-  @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
   var body: some View {
     // As a sent row does: accessibility sizes put the amount and its marks
     // under the payee, so neither is cut or broken across lines.
-    let stacks = dynamicTypeSize.isAccessibilitySize
-    let layout = stacks
-      ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
-      : AnyLayout(HStackLayout(alignment: .center, spacing: 10))
     HStack(alignment: .center, spacing: 4) {
-      layout {
+      MoneyRow(spacing: 10) { stacks in
         VStack(alignment: .leading, spacing: 3) {
           Text(payeeDisplay)
             .font(.body.weight(.semibold))
@@ -2949,11 +2944,7 @@ private struct PendingTransactionRow: View {
             .lineLimit(stacks ? nil : 1)
           RegisterMemoLine(memo: row.memo ?? "")
         }
-
-        if !stacks {
-          Spacer()
-        }
-
+      } figure: { stacks in
         HStack(spacing: 4) {
           if let claim = MemoClaim(status: row.claimStatus, memo: row.memo) {
             ClaimMark(claim: claim)
@@ -2965,9 +2956,7 @@ private struct PendingTransactionRow: View {
             .font(.subheadline.weight(.medium))
             .monospacedDigit()
             .foregroundStyle(Theme.registerAmountColour(row.signedAmount))
-            .lineLimit(1)
-            .minimumScaleFactor(stacks ? 0.5 : 1)
-            .fixedSize(horizontal: !stacks, vertical: false)
+            .moneyFigure(stacks)
         }
       }
       .frame(maxWidth: .infinity, alignment: .leading)
@@ -3079,7 +3068,6 @@ struct TransactionRow: View, Equatable {
 
   var body: some View {
     // Accessibility sizes put the amount under the payee so neither is cut.
-    let stacks = dynamicTypeSize.isAccessibilitySize
     let claim = transaction.claim
     HStack(alignment: .center, spacing: 4) {
       Button(action: onOpen) {
@@ -3092,10 +3080,7 @@ struct TransactionRow: View, Equatable {
               .animation(Theme.Motion.standard, value: isSelected)
               .accessibilityHidden(true)
           }
-          let layout = stacks
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
-            : AnyLayout(HStackLayout(alignment: .center, spacing: 10))
-          layout {
+          MoneyRow(spacing: 10) { stacks in
             VStack(alignment: .leading, spacing: 3) {
               Text(payeeDisplay)
                 .font(.body.weight(.semibold))
@@ -3109,11 +3094,7 @@ struct TransactionRow: View, Equatable {
                 .lineLimit(stacks ? nil : 1)
               RegisterMemoLine(memo: transaction.memo ?? "")
             }
-
-            if !stacks {
-              Spacer()
-            }
-
+          } figure: { stacks in
             HStack(spacing: 4) {
               syncGlyph
               if let claim {
@@ -3129,9 +3110,7 @@ struct TransactionRow: View, Equatable {
                 // Beside the payee the amount keeps its own width, so a
                 // narrow row shortens the payee and never parts the minus
                 // from its figure.
-                .lineLimit(1)
-                .minimumScaleFactor(stacks ? 0.5 : 1)
-                .fixedSize(horizontal: !stacks, vertical: false)
+                .moneyFigure(stacks)
             }
           }
         }
