@@ -14,3 +14,7 @@ Never: force-push; amend, rebase or delete pushed commits or branches; change th
 ## Landing on main
 
 No pull requests and no independent reviews. The thread's lead session has standing permission to land each finished round of its own work: commit only that round, rebase unpushed commits onto `origin/main`, then run `scripts/land.sh`, which checks and pushes. Land only through git, never through the GitHub API or MCP file tools. Subagents never land, and no session lands another thread's work. In any other checkout, ask YJ. Report the pushed SHA, the checks with their decisive output, and anything left unfixed.
+
+## Testing policy
+
+- Never write unit tests after writing the implementation. Do not backfill tests that merely describe the code you just wrote. Verify existing code through E2E flows; for a regression that genuinely needs isolation, write the failing test before the fix.
