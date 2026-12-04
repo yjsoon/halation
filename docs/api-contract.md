@@ -19,13 +19,13 @@ Browser clients authenticate with `POST /api/auth/login` and receive an `HttpOnl
 Authorization: Bearer <token>
 ```
 
-The first owner is created once with `POST /api/auth/setup` from the server's own origin. When the optional `HOWMUCH_API_TOKEN` secret is set, setup also needs it as the bearer; without it, the first same-origin request with no `Authorization` header creates the owner. That static token remains valid for integrations, but only against `HOWMUCH_DEFAULT_PLAN_ID`. Session users can access only plans where they hold an owner, editor, or viewer membership; viewers cannot mutate data.
+The first owner is created once with `POST /api/auth/setup` from the server's own origin. When the optional `HOWMUCH_API_TOKEN` secret is set, setup also needs it as the bearer; without it, the first same-origin request with no `Authorization` header creates the owner. That static token remains valid for integrations, but only against `HOWMUCH_DEFAULT_PLAN_ID`. Session users can access only plans where they hold an owner, editor, or viewer membership; viewers cannot change a plan's data. The one write a viewer may make is `PUT /v1/plans/{plan_id}/account_preferences`, which stores that user's own account order, favourites and groups and needs only read access to the plan.
 
 `POST /api/auth/setup` also accepts three optional fields that seed the new plan: `currency_format`, `date_format` and `time_zone`. `currency_format` must contain exactly `iso_code` (three capital letters), `example_format` (1 to 40 characters), `decimal_digits` (integer 0 to 4), `decimal_separator` (must be `"."`), `symbol_first` (boolean), `group_separator` (must be `","`), `currency_symbol` (1 to 8 characters) and `display_symbol` (boolean). The clients only parse `.` and `,`, so other separators are rejected. `date_format` must be `{"format": "DD/MM/YYYY" | "MM/DD/YYYY" | "YYYY-MM-DD"}`. `time_zone` must be an IANA zone name the server knows, such as `Europe/London`; it decides "today" for scheduled transactions and card payments, and `GET /v1/plans/{plan_id}/settings` returns it (null when unset, in which case the Worker's `HOWMUCH_TIME_ZONE`, then UTC, applies). An invalid value returns `400 bad_request` and creates nothing. Omitted fields keep the schema default (SGD, `DD/MM/YYYY`). The seed applies only when the plan row does not exist yet, and is ignored otherwise. Change any of them afterwards with `PATCH /api/plans/{plan_id}/settings` (see [Changing plan formats](#changing-plan-formats)).
 
 Signed-in browser users manage long-lived personal credentials at `GET`/`POST /api/auth/personal-tokens` and `DELETE /api/auth/personal-tokens/{id}`. Creation returns the `hm_pat_…` bearer value once; Halation stores only its SHA-256 fingerprint. Personal tokens inherit the user's current plan memberships, remain valid until revoked, and cannot create or manage other tokens. Management requires the secure browser session and same-origin checks; the global integration token and native bearer sessions are not accepted.
 
-`GET /api/auth/status` reports `setup_required` (no owner exists yet) and `bootstrap_required` (setup needs the `HOWMUCH_API_TOKEN` bearer). It returns `user` (`{ id, username }`, or `null` when signed out) and `session_expires_at` (unix seconds for a session, otherwise `null`). It also returns `roles` (plan id to `owner`, `editor` or `viewer`) when the caller holds a user session. Clients use it to show owner-only controls; the server enforces the role on every write regardless.
+`GET /api/auth/status` reports `setup_required` (no owner exists yet) and `bootstrap_required` (setup needs the `HOWMUCH_API_TOKEN` bearer). It returns `user` (`{ id, username }`, or `null` when signed out) and `session_expires_at` (unix seconds for a session, otherwise `null`). It also returns `roles` (plan id to `owner`, `editor` or `viewer`) when the caller holds a user session. Clients use it to show owner-only controls; the server enforces the role on every write regardless, apart from the account preferences route above.
 
 It also returns `categoriser_enabled`: `true` when the server has a `TYPESAFE_API_KEY`, so new transactions are sent to TypeSafe for a category (see [Automatic categorisation on create](#category-suggestions-jev)). It needs no session; the iOS app reads it when signing in, before switching to the server. Servers older than this field omit it, so clients treat a missing value as unknown, not as `false`.
 
@@ -72,7 +72,7 @@ A session or personal token returns its own user:
 }
 ```
 
-The static API token returns `{ "user": { "id": "local-user" } }`, with no `username`.
+The static API token returns `{ "data": { "user": { "id": "local-user" } } }`, with no `username`.
 
 ### Plans/Budgets
 
@@ -538,7 +538,7 @@ Minimum create body:
 }
 ```
 
-A single create returns `201` with `transaction`, `transaction_ids` and `server_knowledge`. If the request includes an `import_id` that already exists on that account, the API returns the existing transaction rather than creating a duplicate: `200` with `transaction`, `transaction_ids`, `duplicate_import_ids` and `server_knowledge`. A new `import_id` always inserts, even when account, date, amount, and payee match an existing row. Bulk `POST /transactions/import` checks `import_id` on the account first and then still fuzzy-matches: the same account, date and amount, plus the first of `payee_id`, `payee_name` (ignoring case), `memo` or `category_id` that the row carries. A row with none of those four never fuzzy-matches. This makes retrying OpenClaw and iOS writes safe without collapsing two identical same-day captures.
+A single create returns `201` with `transaction`, `transaction_ids` and `server_knowledge`. If the request includes an `import_id` that already exists on that account, the API returns the existing transaction rather than creating a duplicate: `200` with `transaction`, `transaction_ids`, `duplicate_import_ids` and `server_knowledge`. A new `import_id` always inserts, even when account, date, amount, and payee match an existing row. Bulk `POST /transactions/import` checks `import_id` on the account first and then still fuzzy-matches: the same account, date and amount, plus the first of `payee_id`, `payee_name` (ignoring case), `memo` or `category_id` that the row carries. A row with none of those four never fuzzy-matches. A fuzzy-matched row is not inserted even when its `import_id` is new: its `import_id` is listed in `duplicate_import_ids` and the existing row's id in `duplicate_transaction_ids`. So retrying an OpenClaw or iOS write with the same `import_id` is safe, and a single create never collapses two identical same-day captures, but a bulk import can.
 
 Collection update:
 
@@ -894,7 +894,7 @@ The import is one atomic write. Each table's rows are bound as JSON chunks of at
 
 ## Native Endpoints
 
-Unless a route names the plan in its path, the `/api` routes below act on the plan named by the `plan_id` query parameter, defaulting to `HOWMUCH_DEFAULT_PLAN_ID`. Quick entry, the imports and the Rewards writes also accept `plan_id` in the JSON body, which wins. A caller with no access to that plan gets `404 resource_not_found`; a viewer gets `403 forbidden` on writes.
+Unless a route names the plan in its path, the `/api` routes below act on the plan named by the `plan_id` query parameter, defaulting to `HOWMUCH_DEFAULT_PLAN_ID`. Quick entry, the imports and the Rewards writes also accept `plan_id` in the JSON body, which wins. `POST /api/import/rewards-tracker` is stricter: it checks write access to the query or default plan before it reads the body, and then to the body's plan, so name the target plan in the query as well. A caller with no access to that plan gets `404 resource_not_found`; a viewer gets `403 forbidden` on writes.
 
 ### Changing plan formats
 
@@ -1109,7 +1109,7 @@ Accepts rows shaped like:
 
 A row may also carry `account_id` (overriding the top-level one), `payee_id`,
 `payee_name` (the same as `payee`), a signed `amount` (used instead of
-`outflow` and `inflow` when present), `import_id`, `category_id`, `cleared`
+`outflow` and `inflow` unless it is null or blank), `import_id`, `category_id`, `cleared`
 (default `uncleared`), `approved` (default `true`), `flag_color` and
 `flag_name`.
 
