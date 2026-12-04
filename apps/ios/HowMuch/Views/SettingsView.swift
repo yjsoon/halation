@@ -198,7 +198,7 @@ struct SettingsView: View {
   /// Whether the server checked by `checkSetupStatus` sends new transactions
   /// to TypeSafe for a category. False until that server says so.
   @State private var categoriserEnabled = false
-  @AppStorage(RegisterCollectionList.switchKey) private var usesUIKitRegister = false
+  @AppStorage(RegisterCollectionList.switchKey) private var usesUIKitRegister = RegisterCollectionList.isOnByDefault
   @State private var planState: PlanState = .idle
   @State private var planRequestID = UUID()
   @State private var isEditingConnection = false

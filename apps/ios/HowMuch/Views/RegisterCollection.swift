@@ -722,6 +722,8 @@ final class RegisterCollectionController: UIViewController, UICollectionViewDele
 extension RegisterCollectionList {
   /// The defaults key of the switch that turns the UIKit register on.
   static let switchKey = "howmuch.register.uikitList"
+  /// Whether the UIKit register is on before anyone changes the switch.
+  static let isOnByDefault = true
 }
 
 /// The register's bar while the UIKit list is on and nothing is selected:
