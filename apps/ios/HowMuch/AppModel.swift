@@ -153,9 +153,10 @@ final class AppModel {
   private(set) var ledgerCursorOldestDate: String?
   private(set) var isLoadingOlderTransactions = false
   private(set) var isFillingHorizon = false
-  /// Nested plan-wide and focused-account fills share the spinner; each push
-  /// must pop, including when a newer `ledgerPageGeneration` aborts the older one.
-  private var horizonFillCount = 0
+  /// Nested plan-wide and focused-account fills share the spinner. Each fill
+  /// ends its own token, including when a newer `ledgerPageGeneration` aborts
+  /// it; a reset drops every token, and a late end of a dropped one is a no-op.
+  private var horizonFills = Set<UUID>()
   private(set) var olderTransactionsError: String?
   /// Transaction-frequency counts for the inclusive trailing 30-day window.
   /// This is separate from `transactions`, which is intentionally paged for
@@ -2491,7 +2492,7 @@ final class AppModel {
       nextTransactionOffset = nil
       isLoadingOlderTransactions = false
       isFillingHorizon = false
-      horizonFillCount = 0
+      horizonFills = []
       olderTransactionsError = nil
       ledgerPhase = .loading
     }
@@ -2503,7 +2504,7 @@ final class AppModel {
       guard generation == ledgerPageGeneration, planID == settings.planID else {
         return
       }
-      pushHorizonFill()
+      let fill = beginHorizonFill()
       if let knowledge = page.serverKnowledge {
         serverKnowledge = knowledge
       }
@@ -2554,11 +2555,7 @@ final class AppModel {
       if unapprovedQueuePhase == .loaded || unapprovedQueuePhase.isLoading {
         Task { await self.loadUnapprovedQueue(generation: generation, planID: planID) }
       }
-      defer {
-        if generation == ledgerPageGeneration, planID == settings.planID {
-          popHorizonFill()
-        }
-      }
+      defer { endHorizonFill(fill) }
       // The plan-wide fill stays at the first page's size: it stops at the
       // horizon, and a larger page would only load rows past it.
       while RegisterHorizon.standard.shouldFetchMore(
@@ -2752,7 +2749,7 @@ final class AppModel {
     ledgerCursorOldestDate = nil
     isLoadingOlderTransactions = false
     isFillingHorizon = false
-    horizonFillCount = 0
+    horizonFills = []
     olderTransactionsError = nil
     referencePhase = .idle
     ledgerPhase = .idle
@@ -3112,13 +3109,10 @@ final class AppModel {
       return
     }
     let completionEpochAtStart = accountHorizonCompletionEpoch
-    let ownsFill = horizonFillCount == 0
-    if ownsFill {
-      pushHorizonFill()
-    }
+    let fill = horizonFills.isEmpty ? beginHorizonFill() : nil
     defer {
-      if ownsFill, generation == ledgerPageGeneration {
-        popHorizonFill()
+      if let fill {
+        endHorizonFill(fill)
       }
     }
 
@@ -3168,14 +3162,16 @@ final class AppModel {
     }
   }
 
-  private func pushHorizonFill() {
-    horizonFillCount += 1
+  private func beginHorizonFill() -> UUID {
+    let fill = UUID()
+    horizonFills.insert(fill)
     isFillingHorizon = true
+    return fill
   }
 
-  private func popHorizonFill() {
-    horizonFillCount = max(0, horizonFillCount - 1)
-    isFillingHorizon = horizonFillCount > 0
+  private func endHorizonFill(_ fill: UUID) {
+    horizonFills.remove(fill)
+    isFillingHorizon = !horizonFills.isEmpty
   }
 
   /// Whether a register narrowed to `scope` has older rows still to load. The
