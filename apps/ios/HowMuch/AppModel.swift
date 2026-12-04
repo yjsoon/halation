@@ -300,6 +300,10 @@ final class AppModel {
   private var reportsGenerationAtLastFetch: Int?
   /// When the reports in force were requested.
   private var reportsFetchedAt: Date?
+  /// The categories the reports in force asked for as earned. `nil` for
+  /// reports read from the cache. Reports requested before the categories
+  /// loaded asked without "Inflow: Ready to Assign" and are stale once it is known.
+  private var reportsEarnedCategoryIDs: [String]?
   /// The running report fetch, if any.
   @ObservationIgnored private var reportsFetchInFlight: (token: Int, generation: Int, task: Task<Bool, Never>)?
   private var reportsFetchToken = 0
@@ -696,6 +700,7 @@ final class AppModel {
     reportsKnowledge = nil
     reportsGenerationAtLastFetch = nil
     reportsFetchedAt = nil
+    reportsEarnedCategoryIDs = nil
     ledgerPageGeneration += 1
     ledgerReadGeneration &+= 1
     inFlightLedgerReads.removeAll()
@@ -2323,9 +2328,12 @@ final class AppModel {
       await refreshReportsIfNeeded()
       return
     }
+    let earnedCategoriesMoved = reportsEarnedCategoryIDs.map {
+      $0 != ReflectMaths.earnedCategoryIDs(categoryGroups)
+    } ?? false
     guard ReportsRefreshPolicy.shouldFetch(
       phase: reportsPhase,
-      force: force,
+      force: force || earnedCategoriesMoved,
       lastKnowledge: reportsKnowledge,
       currentKnowledge: serverKnowledge,
       lastMutationGeneration: reportsGenerationAtLastFetch,
@@ -2773,6 +2781,7 @@ final class AppModel {
     reportsKnowledge = nil
     reportsGenerationAtLastFetch = nil
     reportsFetchedAt = nil
+    reportsEarnedCategoryIDs = nil
     reportsFetchInFlight = nil
     queuedRefresh = .none
     // ReflectView's only trigger is `.task(id: reportsRefreshGeneration)`, so
@@ -3331,6 +3340,7 @@ final class AppModel {
     let planID = settings.planID
     let scope = activeViewPrefsScope
     let client = apiClient
+    let earnedCategoryIDs = ReflectMaths.earnedCategoryIDs(categoryGroups)
     if !quiet {
       reportsPhase = .loading
     }
@@ -3359,7 +3369,7 @@ final class AppModel {
       // Income with no category, for the month-to-date card's earned line.
       async let earned = client.fetchIncomeVsSpending(
         planID: planID, from: monthStart.isoDateString, to: today, interval: .day,
-        categoryIDs: ReflectMaths.earnedCategoryIDs(categoryGroups)
+        categoryIDs: earnedCategoryIDs
       )
 
       let (spendingReport, incomeReport, worthReport, ageReport, dailyReport, earnedReport) =
@@ -3389,6 +3399,7 @@ final class AppModel {
         monthStart: monthStart.isoDateString, all: dailyReport, quiet: quietReport, earned: earnedReport
       )
       reflectMonth = ReportsSnapshot.month(of: monthStart)
+      reportsEarnedCategoryIDs = earnedCategoryIDs
       reportsPhase = .loaded
       persistReports()
       return true

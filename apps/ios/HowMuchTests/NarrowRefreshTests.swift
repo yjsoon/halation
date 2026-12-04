@@ -152,6 +152,38 @@ final class NarrowRefreshTests: XCTestCase {
     )
   }
 
+  /// Earned asks for income in "Inflow: Ready to Assign" by its category id.
+  /// Reports fetched before the categories arrived asked without it, so they
+  /// are stale once the id is known, even though nothing else has moved.
+  func testReportsRefetchOnceTheInflowCategoryIsKnown() async {
+    let model = makeModel()
+    await model.refreshAll()
+    await model.refreshReportsIfNeeded()
+    let afterFirstAppearance = NarrowRefreshProtocol.reportRequestCount()
+
+    model.categoryGroups = [
+      CategoryGroup(
+        id: "grp-internal", name: "Internal Master Category", hidden: false, deleted: false,
+        categories: [
+          Category(id: "cat-rta", categoryGroupID: "grp-internal", name: "Inflow: Ready to Assign", deleted: false),
+        ]
+      ),
+    ]
+    await model.refreshReportsIfNeeded()
+    XCTAssertEqual(
+      NarrowRefreshProtocol.reportRequestCount(),
+      afterFirstAppearance + 6,
+      "a newly known Inflow category must refetch the reports"
+    )
+
+    await model.refreshReportsIfNeeded()
+    XCTAssertEqual(
+      NarrowRefreshProtocol.reportRequestCount(),
+      afterFirstAppearance + 6,
+      "and then serve the cache again"
+    )
+  }
+
   func testALocalWriteInvalidatesTheReportsCache() async throws {
     let model = makeModel()
     await model.refreshAll()

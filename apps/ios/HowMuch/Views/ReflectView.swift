@@ -79,6 +79,12 @@ struct ReflectView: View {
       guard phase == .active, isOnScreen else { return }
       Task { await model.refreshReportsIfNeeded() }
     }
+    // Earned is asked for by category id: reports requested before the
+    // categories loaded are refetched once the Inflow category is known.
+    .onChange(of: ReflectMaths.earnedCategoryIDs(model.categoryGroups)) {
+      guard isOnScreen else { return }
+      Task { await model.refreshReportsIfNeeded() }
+    }
     .task {
       for await _ in NotificationCenter.default.notifications(named: .NSCalendarDayChanged) {
         await model.refreshReportsIfNeeded()
