@@ -24,6 +24,10 @@ export class AsyncReportService {
 
   async spendingBreakdown(planId: string, filters: ReportFilters = {}): Promise<any> {
     const { linesSql, where, params } = this.lineFilters(planId, filters);
+    // Spending is every outflow. With netRefunds a refund also comes off the
+    // category and payee it is filed under, so an amount can be negative.
+    const counted = filters.netRefunds ? "(lines.amount_milli < 0 OR lines.refund = 1)" : "lines.amount_milli < 0";
+    const amountSql = filters.netRefunds ? "SUM(-lines.amount_milli)" : "SUM(ABS(lines.amount_milli))";
     const rows = await this.db.all<Row>(
       `WITH lines AS (${linesSql})
        SELECT
@@ -31,12 +35,12 @@ export class AsyncReportService {
          COALESCE(c.name, 'Uncategorised') AS category_name,
          COALESCE(cg.id, 'uncategorised-group') AS category_group_id,
          COALESCE(cg.name, 'Uncategorised') AS category_group_name,
-         SUM(ABS(lines.amount_milli)) AS amount,
+         ${amountSql} AS amount,
          COUNT(*) AS transaction_count
        FROM lines
        LEFT JOIN categories c ON c.id = lines.category_id
        LEFT JOIN category_groups cg ON cg.id = c.category_group_id
-       WHERE ${where} AND lines.amount_milli < 0
+       WHERE ${where} AND ${counted}
        GROUP BY 1, 2, 3, 4
        ORDER BY amount DESC, category_group_id, category_id`,
       params,
@@ -47,10 +51,10 @@ export class AsyncReportService {
        SELECT
          COALESCE(lines.payee_id, 'unknown-payee') AS payee_id,
          COALESCE(p.name, lines.payee_name_snapshot, 'Unknown') AS payee_name,
-         SUM(ABS(lines.amount_milli)) AS amount
+         ${amountSql} AS amount
        FROM lines
        LEFT JOIN payees p ON p.id = lines.payee_id
-       WHERE ${where} AND lines.amount_milli < 0
+       WHERE ${where} AND ${counted}
        GROUP BY 1, 2
        ORDER BY amount DESC, payee_id, payee_name
        LIMIT ${limit}`,
@@ -58,6 +62,10 @@ export class AsyncReportService {
     );
 
     const total = rows.reduce((sum, row) => sum + Number(row.amount), 0);
+    // Shares are of the money spent, so they still add up to one when a
+    // category was refunded more than it spent; that category has no share.
+    const spent = rows.reduce((sum, row) => sum + Math.max(0, Number(row.amount)), 0);
+    const share = (amount: number) => (amount > 0 && spent > 0 ? amount / spent : 0);
     return {
       total,
       groups: rows.map((row) => ({
@@ -66,14 +74,14 @@ export class AsyncReportService {
         category_group_id: row.category_group_id,
         category_group_name: row.category_group_name,
         amount: Number(row.amount),
-        share: total > 0 ? Number(row.amount) / total : 0,
+        share: share(Number(row.amount)),
         transaction_count: Number(row.transaction_count),
       })),
       top_payees: topPayeeRows.map((row) => ({
         payee_id: row.payee_id === "unknown-payee" ? null : row.payee_id,
         payee_name: row.payee_name,
         amount: Number(row.amount),
-        share: total > 0 ? Number(row.amount) / total : 0,
+        share: share(Number(row.amount)),
       })),
     };
   }
@@ -81,12 +89,20 @@ export class AsyncReportService {
   async incomeVsSpending(planId: string, filters: ReportFilters = {}): Promise<any> {
     const { linesSql, where, params } = this.lineFilters(planId, filters);
     const interval = filters.interval ?? "month";
+    // By sign unless netRefunds: then a refund leaves income and comes off
+    // spending, which can make a period's spending negative. Net is the same.
+    const incomeSql = filters.netRefunds
+      ? "CASE WHEN lines.amount_milli > 0 AND lines.refund = 0 THEN lines.amount_milli ELSE 0 END"
+      : "CASE WHEN lines.amount_milli > 0 THEN lines.amount_milli ELSE 0 END";
+    const spendingSql = filters.netRefunds
+      ? "CASE WHEN lines.amount_milli < 0 OR lines.refund = 1 THEN -lines.amount_milli ELSE 0 END"
+      : "CASE WHEN lines.amount_milli < 0 THEN ABS(lines.amount_milli) ELSE 0 END";
     const rows = await this.db.all<Row>(
       `WITH lines AS (${linesSql})
        SELECT
          ${periodSql(interval)} AS period,
-         SUM(CASE WHEN lines.amount_milli > 0 THEN lines.amount_milli ELSE 0 END) AS income,
-         SUM(CASE WHEN lines.amount_milli < 0 THEN ABS(lines.amount_milli) ELSE 0 END) AS spending
+         SUM(${incomeSql}) AS income,
+         SUM(${spendingSql}) AS spending
        FROM lines
        WHERE ${where}
        GROUP BY period
@@ -410,6 +426,11 @@ export class AsyncReportService {
   }
 }
 
+/**
+ * `refund` marks an inflow with a category. "Inflow: Ready to Assign", where a
+ * YNAB import files income, is no category for this purpose, as in the rewards
+ * engine's `isSpendRefund`.
+ */
 function lineItemsSql(innerWhere: string): string {
   return `
     SELECT t.id AS transaction_id, t.ledger_sequence, COALESCE(st.ledger_sequence, 0) AS line_sequence,
@@ -419,6 +440,8 @@ function lineItemsSql(innerWhere: string): string {
       COALESCE(st.payee_name_snapshot, t.payee_name_snapshot) AS payee_name_snapshot,
       COALESCE(st.category_id, t.category_id) AS category_id,
       c.category_group_id,
+      CASE WHEN COALESCE(st.amount_milli, t.amount_milli) > 0 AND c.id IS NOT NULL
+        AND LOWER(TRIM(c.name)) NOT LIKE 'inflow:%' THEN 1 ELSE 0 END AS refund,
       COALESCE(st.transfer_transaction_id, t.transfer_transaction_id) AS transfer_transaction_id,
       COALESCE(st.transfer_account_id, t.transfer_account_id) AS transfer_account_id,
       t.deleted

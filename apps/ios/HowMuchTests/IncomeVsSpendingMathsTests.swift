@@ -67,6 +67,48 @@ final class IncomeVsSpendingMathsTests: XCTestCase {
     XCTAssertNil(MonthToDate(cachedBefore, includeQuiet: false, now: now)?.earned)
   }
 
+  /// Refunds come out of spent: the overview asks the server to net them, so
+  /// a day with a refund and no spending is negative and lowers the month.
+  /// A refund in a quiet group is hidden with that group's spending.
+  func testMonthToDateKeepsADaysNetRefund() {
+    let now = ISO8601DateFormatter().date(from: "2026-10-03T12:00:00Z")!
+    let spending = DailySpending(
+      monthStart: "2026-10-01",
+      all: IncomeVsSpendingReport(
+        interval: "day",
+        periods: [
+          period("2026-10-01", income: 0, spending: 120_000, net: -120_000, cumulative: -120_000),
+          period("2026-10-02", income: 0, spending: 10_000, net: -10_000, cumulative: -130_000),
+          period("2026-10-03", income: 0, spending: -50_000, net: 50_000, cumulative: -80_000),
+        ]
+      ),
+      quiet: IncomeVsSpendingReport(
+        interval: "day",
+        periods: [period("2026-10-02", income: 0, spending: -5_000, net: 5_000, cumulative: 5_000)]
+      ),
+      earned: nil
+    )
+    let pace = MonthToDate(spending, includeQuiet: false, now: now)
+    XCTAssertEqual(pace?.daily, [120_000, 15_000, -50_000])
+    XCTAssertEqual(pace?.today, -50_000)
+    XCTAssertEqual(pace?.total, 85_000)
+    XCTAssertEqual(MonthToDate(spending, includeQuiet: true, now: now)?.total, 80_000)
+  }
+
+  /// A category refunded more than it spent has a negative amount. It takes
+  /// no part of the share bar, and the other categories still fill it.
+  func testShareBarLeavesOutACategoryRefundedMoreThanItSpent() {
+    func row(_ id: String, _ amount: Int) -> SpendingBreakdownGroup {
+      SpendingBreakdownGroup(
+        categoryID: id, categoryName: id, categoryGroupID: "grp", categoryGroupName: "Everyday",
+        amount: amount, share: 0, transactionCount: 1
+      )
+    }
+    let rows = [row("groceries", 300_000), row("dining", 100_000), row("gifts", -30_000)]
+    XCTAssertEqual(ReflectMaths.shareSegments(rows, limit: 5).map(\.fraction), [0.75, 0.25])
+    XCTAssertEqual(ReflectMaths.shareSegments(rows, limit: 1).map(\.fraction), [0.75, 0.25])
+  }
+
   /// "No category" is the uncategorised pseudo-category plus YNAB's own
   /// "Inflow: Ready to Assign", which an import files income under. A name
   /// that merely mentions inflows, or any other quiet category, is a refund's

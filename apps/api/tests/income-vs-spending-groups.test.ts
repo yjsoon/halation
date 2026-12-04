@@ -190,3 +190,114 @@ describe("income vs spending groups", () => {
   });
 
 });
+
+// A refund is an inflow with a category. `net_refunds=true` takes it out of
+// income and off spending, by period and by category; the default stays
+// sign-based. Expected figures are worked out by hand from the lines below.
+describe("net_refunds", () => {
+  async function seedRefundLedger(harness: NativeHarness): Promise<void> {
+    const { repo } = harness;
+    await repo.upsertPayee(PLAN, { id: "to-cash", name: "Transfer : Cash", transfer_account_id: "cash" });
+    await repo.upsertPayee(PLAN, { id: "to-card", name: "Transfer : Card", transfer_account_id: "card" });
+    await repo.upsertAccount(PLAN, { id: "cash", name: "Cash", transfer_payee_id: "to-cash" });
+    await repo.upsertAccount(PLAN, { id: "card", name: "Card", transfer_payee_id: "to-card" });
+    await repo.upsertCategoryGroup(PLAN, { id: "everyday", name: "Everyday" });
+    await repo.upsertCategoryGroup(PLAN, { id: "hidden", name: "Hidden Categories" });
+    await repo.upsertCategoryGroup(PLAN, { id: "internal", name: "Internal Master Category" });
+    await repo.upsertCategory(PLAN, { id: "groceries", category_group_id: "everyday", name: "Groceries" });
+    await repo.upsertCategory(PLAN, { id: "dining", category_group_id: "everyday", name: "Dining" });
+    await repo.upsertCategory(PLAN, { id: "gifts", category_group_id: "everyday", name: "Gifts" });
+    await repo.upsertCategory(PLAN, { id: "hidden-fees", category_group_id: "hidden", name: "Hidden fees" });
+    await repo.upsertCategory(PLAN, { id: "rta", category_group_id: "internal", name: "Inflow: Ready to Assign" });
+    await repo.upsertPayee(PLAN, { id: "acme", name: "Acme Corp" });
+    await repo.upsertPayee(PLAN, { id: "fairprice", name: "FairPrice" });
+
+    const add = (id: string, account: string, date: string, amount: number, extra: object = {}) =>
+      repo.createTransaction(PLAN, { id, account_id: account, date, amount, ...extra });
+    await add("salary", "cash", "2026-06-01", 2_000_000, { payee_id: "acme" });
+    await add("salary-rta", "cash", "2026-06-02", 500_000, { payee_id: "acme", category_id: "rta" });
+    await add("groceries", "card", "2026-06-03", -300_000, { payee_id: "fairprice", category_id: "groceries" });
+    await add("dining", "card", "2026-06-03", -150_000, { category_id: "dining" });
+    // A refund on a day with no spending: that day's spending is negative.
+    await add("refund-groceries", "card", "2026-06-04", 50_000, { payee_id: "fairprice", category_id: "groceries" });
+    await add("hidden-fee", "cash", "2026-06-05", -20_000, { category_id: "hidden-fees" });
+    await add("refund-hidden", "cash", "2026-06-05", 5_000, { category_id: "hidden-fees" });
+    // A category with a refund and no spending this month.
+    await add("refund-gifts", "card", "2026-06-06", 30_000, { category_id: "gifts" });
+    await add("card-payment", "cash", "2026-06-07", -100_000, { payee_id: "to-card" });
+    await add("split-in", "cash", "2026-06-08", 40_000, {
+      subtransactions: [
+        { id: "split-earned", amount: 25_000 },
+        { id: "split-refund", amount: 15_000, category_id: "groceries" },
+      ],
+    });
+    await add("uncat-spend", "cash", "2026-06-09", -10_000);
+  }
+
+  const get = (harness: NativeHarness, path: string, query = "") =>
+    harness.request(`/api/reports/${path}?plan_id=${PLAN}&from=${JUNE.from}&to=${JUNE.to}${query}`)
+      .then((response) => response.json());
+
+  test("income-vs-spending moves refunds from income to spending and keeps the net", async () => {
+    const harness = await nativeHarness();
+    harnesses.push(harness);
+    await seedRefundLedger(harness);
+
+    // By sign: every inflow is income. 2_000_000 + 500_000 + 50_000 + 5_000 + 30_000 + 40_000.
+    const bySign = await get(harness, "income-vs-spending");
+    expect(bySign.data.periods).toEqual([
+      { period: "2026-06", income: 2_625_000, spending: 480_000, net: 2_145_000, cumulative_net: 2_145_000 },
+    ]);
+
+    // Refunds are 50_000 + 5_000 + 30_000 + 15_000 = 100_000.
+    const net = await get(harness, "income-vs-spending", "&net_refunds=true");
+    expect(net.data.periods).toEqual([
+      { period: "2026-06", income: 2_525_000, spending: 380_000, net: 2_145_000, cumulative_net: 2_145_000 },
+    ]);
+
+    const days = await get(harness, "income-vs-spending", "&net_refunds=true&interval=day");
+    const byDay = Object.fromEntries(days.data.periods.map((row: any) => [row.period, [row.income, row.spending]]));
+    expect(byDay).toEqual({
+      "2026-06-01": [2_000_000, 0],
+      "2026-06-02": [500_000, 0],
+      "2026-06-03": [0, 450_000],
+      "2026-06-04": [0, -50_000],
+      "2026-06-05": [0, 15_000],
+      "2026-06-06": [0, -30_000],
+      "2026-06-08": [25_000, -15_000],
+      "2026-06-09": [0, 10_000],
+    });
+
+    // A category filter keeps the rule: only the hidden category's lines.
+    const hidden = await get(harness, "income-vs-spending", "&net_refunds=true&category_ids=hidden-fees");
+    expect(hidden.data.periods[0]).toMatchObject({ income: 0, spending: 15_000 });
+  });
+
+  test("spending-breakdown nets refunds by category and lists a refund-only category", async () => {
+    const harness = await nativeHarness();
+    harnesses.push(harness);
+    await seedRefundLedger(harness);
+
+    const bySign = await get(harness, "spending-breakdown");
+    expect(bySign.data.total).toBe(480_000);
+    expect(bySign.data.groups.map((row: any) => [row.category_id, row.amount])).toEqual([
+      ["groceries", 300_000], ["dining", 150_000], ["hidden-fees", 20_000], ["uncategorised", 10_000],
+    ]);
+
+    const net = await get(harness, "spending-breakdown", "&net_refunds=true");
+    expect(net.data.total).toBe(380_000);
+    expect(net.data.groups.map((row: any) => [row.category_id, row.amount])).toEqual([
+      ["groceries", 235_000], ["dining", 150_000], ["hidden-fees", 15_000], ["uncategorised", 10_000], ["gifts", -30_000],
+    ]);
+    // Shares are of the money spent, so the listed spending adds up to one
+    // and a refund-only category has none.
+    expect(net.data.groups[0].share).toBe(235_000 / 410_000);
+    expect(net.data.groups[4].share).toBe(0);
+    // FairPrice: 300_000 less its 50_000 refund. No payee: 150_000 + 20_000
+    // + 10_000 spent, less 5_000 + 30_000 + 15_000 refunded.
+    expect(net.data.top_payees).toEqual([
+      { payee_id: "fairprice", payee_name: "FairPrice", amount: 250_000, share: 250_000 / 410_000 },
+      { payee_id: null, payee_name: "Unknown", amount: 130_000, share: 130_000 / 410_000 },
+    ]);
+  });
+});

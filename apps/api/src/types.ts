@@ -178,6 +178,11 @@ export type ReportFilters = {
   payeeIds?: string[];
   includeTransfers?: boolean;
   includeClosedAccounts?: boolean;
+  /**
+   * Spending breakdown and income vs spending only: a refund (an inflow with
+   * a category) comes off spending instead of counting as income.
+   */
+  netRefunds?: boolean;
   interval?: "day" | "week" | "month" | "year";
   topPayeesLimit?: number;
   groupBy?: "flag" | "payee" | "category" | "memo";

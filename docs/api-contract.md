@@ -937,6 +937,16 @@ payment to a tracking account) as spending, matching YNAB; only uncategorised
 transfer legs are excluded. `include_transfers=true` includes every transfer
 line.
 
+`spending-breakdown` and `income-vs-spending` count by sign by default: every
+inflow is income and every outflow is spending. `net_refunds=true` treats an
+inflow with a category as a refund. It leaves `income` and comes off `spending`,
+under the category and payee it is filed under, so a category's, payee's or
+period's amount can be negative; `net` does not change. An uncategorised
+inflow, and one in a category named `Inflow: ...` (where a YNAB import files
+income), stays income. With `net_refunds`, `share` is the share of the positive
+amounts and is `0` for a negative one. The iOS Month to Date card uses it;
+`income-vs-spending-groups` and the other reports do not take it.
+
 `income-vs-spending-groups` uses those same line-item rules for one `from`/`to`
 window and returns `income`, `spending`, `net`, `income_by_payee`,
 `income_by_category`, and `spending_by_category`. Each group carries `amount`,

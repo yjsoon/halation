@@ -88,6 +88,7 @@ struct ReflectView: View {
 
   /// Month to date and the spending breakdown in one card: both are this
   /// month's spending and open the same detail screen, so the total shows once.
+  /// Both are net of refunds, so an amount here can be negative.
   private var monthCard: some View {
     ReflectCard(icon: "calendar", title: "Month to Date") {
       SpendingBreakdownDetailView()
@@ -129,7 +130,7 @@ struct ReflectView: View {
     if let report = model.spendingBreakdown {
       let split = ReflectMaths.split(report.groups)
       let rows = model.includeQuietSpending
-        ? (split.primary + split.quiet).sorted { abs($0.amount) > abs($1.amount) }
+        ? (split.primary + split.quiet).sorted { $0.amount > $1.amount }
         : split.primary
       if let pace = monthToDate {
         let stacked = VStack(alignment: .leading, spacing: 16) {
@@ -159,7 +160,7 @@ struct ReflectView: View {
         // No daily figures for this month: the app stayed open past month
         // end, say. Show the breakdown with its own total, labelled with the
         // month it was fetched for rather than the new one.
-        let total = rows.map { abs($0.amount) }.saturatingSum()
+        let total = rows.map(\.amount).saturatingSum()
         VStack(alignment: .leading, spacing: 12) {
           Text(model.dailySpending.flatMap { Date(isoDateString: $0.monthStart)?.monthYearLabel } ?? Date.now.monthYearLabel)
             .font(.subheadline)
@@ -212,7 +213,7 @@ struct ReflectView: View {
               if !stacks {
                 Spacer()
               }
-              Text(MoneyCodec.displayString(for: abs(group.amount), currencyFormat: model.currencyFormat))
+              Text(MoneyCodec.displayString(for: group.amount, currencyFormat: model.currencyFormat))
                 .font(.subheadline)
                 .monospacedDigit()
                 .foregroundStyle(Theme.textPrimary)
@@ -223,7 +224,7 @@ struct ReflectView: View {
             }
           }
           if rows.count > 5 {
-            let remainder = rows.dropFirst(5).map { abs($0.amount) }.saturatingSum()
+            let remainder = rows.dropFirst(5).map(\.amount).saturatingSum()
             layout {
               HStack(spacing: 8) {
                 Circle()
@@ -595,15 +596,18 @@ enum ReflectMaths {
     return order.compactMap { byGroup[$0] }.sorted { $0.amount > $1.amount }
   }
 
+  /// Shares of the money spent. A category refunded more than it spent has a
+  /// negative amount and no segment.
   static func shareSegments(_ groups: [SpendingBreakdownGroup], limit: Int) -> [(colour: Color, fraction: Double)] {
-    let total = groups.reduce(0.0) { $0 + abs(Double($1.amount)) }
+    let spent = { (group: SpendingBreakdownGroup) in Double(max(group.amount, 0)) }
+    let total = groups.reduce(0.0) { $0 + spent($1) }
     guard total > 0 else {
       return []
     }
-    var segments: [(colour: Color, fraction: Double)] = groups.prefix(limit).enumerated().map { index, group in
-      (colour: Theme.chartColour(index), fraction: abs(Double(group.amount)) / total)
+    var segments: [(colour: Color, fraction: Double)] = groups.prefix(limit).enumerated().compactMap { index, group in
+      group.amount > 0 ? (colour: Theme.chartColour(index), fraction: spent(group) / total) : nil
     }
-    let remainder = groups.dropFirst(limit).reduce(0.0) { $0 + abs(Double($1.amount)) }
+    let remainder = groups.dropFirst(limit).reduce(0.0) { $0 + spent($1) }
     if remainder > 0 {
       segments.append((colour: Color.secondary.opacity(0.4), fraction: remainder / total))
     }
@@ -617,7 +621,8 @@ struct MonthToDate: Equatable {
   /// Today's day of the month, from 1.
   let day: Int
   let daysInMonth: Int
-  /// Spending on each day from the 1st to today, in milliunits.
+  /// Spending on each day from the 1st to today, in milliunits, net of
+  /// refunds: a day refunded more than it spent is negative.
   let daily: [Int]
   /// The month's income with no category, so a refund, which is filed under
   /// what it refunds, is left out. `nil` when the reports in hand were
@@ -640,7 +645,7 @@ struct MonthToDate: Equatable {
     var date = now.startOfMonth(calendar: calendar)
     while date <= now, amounts.count < days {
       let key = date.isoDateString
-      amounts.append(max(0, (all[key] ?? 0) - (quiet[key] ?? 0)))
+      amounts.append((all[key] ?? 0) - (quiet[key] ?? 0))
       guard let next = calendar.date(byAdding: .day, value: 1, to: date) else { break }
       date = next
     }
@@ -652,7 +657,7 @@ struct MonthToDate: Equatable {
   }
 
   private static func byDate(_ report: IncomeVsSpendingReport) -> [String: Int] {
-    Dictionary(report.periods.map { ($0.period, abs($0.spending)) }, uniquingKeysWith: +)
+    Dictionary(report.periods.map { ($0.period, $0.spending) }, uniquingKeysWith: +)
   }
 
   var today: Int { daily.last ?? 0 }
@@ -824,12 +829,13 @@ private struct MonthToDateChart: View {
       let labelHeight: CGFloat = 16
       let plot = CGRect(x: 0, y: 4, width: size.width, height: max(size.height - labelHeight - 4, 1))
       let totals = pace.cumulative
-      let top = Double(max(pace.projection, pace.total, 1))
+      // A refund can leave an earlier day's running total above today's.
+      let top = Double(max(pace.projection, totals.max() ?? 0, 1))
       // Day d sits at the end of its own column: day 0 is the month's start.
       let point = { (day: Int, amount: Int) -> CGPoint in
         CGPoint(
           x: plot.minX + plot.width * CGFloat(day) / CGFloat(pace.daysInMonth),
-          y: plot.maxY - plot.height * CGFloat(Double(amount) / top)
+          y: plot.maxY - plot.height * CGFloat(Double(max(amount, 0)) / top)
         )
       }
       let actual = [point(0, 0)] + totals.enumerated().map { point($0.offset + 1, $0.element) }
