@@ -73,14 +73,12 @@ struct SkillAndMemoryView: View {
           .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .listRowBackground(Theme.card)
       }
 
       Section("Per account") {
         if model.openAccounts.isEmpty {
           Text("No open accounts.")
             .foregroundStyle(.secondary)
-            .listRowBackground(Theme.card)
         }
         ForEach(model.openAccounts) { account in
           Button {
@@ -102,7 +100,6 @@ struct SkillAndMemoryView: View {
             .contentShape(Rectangle())
           }
           .buttonStyle(.plain)
-          .listRowBackground(Theme.card)
         }
       }
 
@@ -111,7 +108,6 @@ struct SkillAndMemoryView: View {
           Text("Nothing learned yet. After you approve a batch, Halation may offer to remember a correction.")
             .font(.subheadline)
             .foregroundStyle(.secondary)
-            .listRowBackground(Theme.card)
         }
         ForEach(rules) { rule in
           ruleRow(rule, context: context)
@@ -128,13 +124,12 @@ struct SkillAndMemoryView: View {
         }
         .frame(minHeight: 44)
         .disabled(skill.rules.isEmpty && skill.suppressed.isEmpty)
-        .listRowBackground(Theme.card)
       }
     }
-    .scrollContentBackground(.hidden)
-    .background(Theme.canvas)
+    // As AI provider and Import & Export beside it in Settings: the system's
+    // grouped list and an inline title.
     .navigationTitle("Skill & Memory")
-    .navigationBarTitleDisplayMode(.large)
+    .navigationBarTitleDisplayMode(.inline)
     .navigationDestination(item: $selectedRule) { id in
       ruleDetail(id)
     }
@@ -230,7 +225,6 @@ struct SkillAndMemoryView: View {
       .labelsHidden()
       .tint(Theme.inflow)
     }
-    .listRowBackground(Theme.card)
     .accessibilityElement(children: .contain)
   }
 
