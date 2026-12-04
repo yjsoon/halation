@@ -3785,3 +3785,106 @@ private final class SnapshotQueryDelayProtocol: URLProtocol {
     SnapshotQueryDelayLog.shared.markStopped()
   }
 }
+
+/// The Outflow/Inflow toggle on the transaction form, measured on the rendered
+/// form. Failure modes: at accessibility text sizes the two choices stay side
+/// by side and truncate, a stacked choice is only as wide as its label (a
+/// small tap target), the labels stop growing, or the stacked layout loses the
+/// selected trait or the tap.
+@MainActor
+final class DirectionToggleLayoutTests: XCTestCase {
+  private struct Rendered {
+    let surface: SnapshotSurface
+    let outflow: SnapshotAXNode
+    let inflow: SnapshotAXNode
+  }
+
+  private func find(_ surface: SnapshotSurface, _ needle: String) -> SnapshotAXNode? {
+    surface.controls(labelContains: needle).first { $0.frame.width > 1 && $0.frame.height > 1 }
+  }
+
+  private func render(_ size: DynamicTypeSize, width: CGFloat = 390) async -> Rendered? {
+    let harness = SnapshotHarness.make()
+    var draft = TransactionDraft()
+    draft.accountID = "acct-everyday"
+    draft.amountMagnitudeMilli = 10_000
+    guard let surface = SnapshotSurface(
+      root: TransactionFormView(draft: draft, isEditing: false)
+        .environment(harness.model)
+        .environment(\.dynamicTypeSize, size),
+      size: CGSize(width: width, height: 1600)
+    ) else {
+      XCTFail("needs a connected UIWindowScene")
+      return nil
+    }
+    let ready = await surface.waitUntil(timeoutNanoseconds: 4_000_000_000) {
+      self.find(surface, "Outflow") != nil && self.find(surface, "Inflow") != nil
+    }
+    guard ready, let outflow = find(surface, "Outflow"), let inflow = find(surface, "Inflow") else {
+      XCTFail("toggle not found at \(size): \(surface.accessibilityLabels())")
+      surface.detach()
+      return nil
+    }
+    return Rendered(surface: surface, outflow: outflow, inflow: inflow)
+  }
+
+  func testStackedAtAccessibilitySizes() async {
+    for size in [DynamicTypeSize.accessibility1, .accessibility3, .accessibility5] {
+      guard let r = await render(size) else { continue }
+      defer { r.surface.detach() }
+      XCTAssertLessThanOrEqual(r.outflow.frame.maxY, r.inflow.frame.minY + 1, "\(size): Outflow \(r.outflow.frame) must sit above Inflow \(r.inflow.frame)")
+      XCTAssertEqual(r.outflow.frame.midX, r.inflow.frame.midX, accuracy: 2, "\(size): stacked choices share a column")
+    }
+  }
+
+  func testStackedChoicesUseFullWidth() async {
+    guard let r = await render(.accessibility3) else { return }
+    defer { r.surface.detach() }
+    XCTAssertGreaterThanOrEqual(r.outflow.frame.width, 390 * 0.7, "Outflow \(r.outflow.frame)")
+    XCTAssertGreaterThanOrEqual(r.inflow.frame.width, 390 * 0.7, "Inflow \(r.inflow.frame)")
+  }
+
+  func testLabelsGrowUncapped() async {
+    guard let capped = await render(.xxxLarge) else { return }
+    let cappedHeight = capped.outflow.frame.height
+    capped.surface.detach()
+    guard let small = await render(.accessibility1) else { return }
+    let smallHeight = small.outflow.frame.height
+    small.surface.detach()
+    guard let big = await render(.accessibility5) else { return }
+    defer { big.surface.detach() }
+    XCTAssertGreaterThanOrEqual(big.outflow.frame.height, cappedHeight * 1.6, "AX5 \(big.outflow.frame) against XXXL height \(cappedHeight)")
+    XCTAssertGreaterThan(big.outflow.frame.height, smallHeight + 4, "AX5 \(big.outflow.frame) against AX1 height \(smallHeight)")
+    XCTAssertLessThanOrEqual(big.outflow.frame.maxX, 390 + 1, "label must stay inside the form")
+    XCTAssertGreaterThanOrEqual(big.outflow.frame.minX, -1, "label must stay inside the form")
+  }
+
+  func testSideBySideAtStandardSizes() async {
+    for size in [DynamicTypeSize.large, .xxxLarge] {
+      guard let r = await render(size) else { continue }
+      defer { r.surface.detach() }
+      XCTAssertEqual(r.outflow.frame.midY, r.inflow.frame.midY, accuracy: 2, "\(size): one row")
+      XCTAssertLessThanOrEqual(r.outflow.frame.maxX, r.inflow.frame.minX + 1, "\(size): Outflow \(r.outflow.frame) left of Inflow \(r.inflow.frame)")
+    }
+  }
+
+  func testSelectedTraitFollowsChoice() async {
+    for size in [DynamicTypeSize.large, .accessibility3] {
+      guard let r = await render(size) else { continue }
+      defer { r.surface.detach() }
+      XCTAssertTrue(r.outflow.traits.contains(.selected), "\(size): Outflow is the default choice")
+      XCTAssertFalse(r.inflow.traits.contains(.selected), "\(size): Inflow is not chosen")
+    }
+  }
+
+  func testTapSwitchesInStackedLayout() async {
+    guard let r = await render(.accessibility3) else { return }
+    defer { r.surface.detach() }
+    XCTAssertTrue(r.surface.activate(r.inflow), "Inflow must be activatable")
+    let switched = await r.surface.waitUntil(timeoutNanoseconds: 3_000_000_000) {
+      (self.find(r.surface, "Inflow")?.traits.contains(.selected) ?? false)
+        && !(self.find(r.surface, "Outflow")?.traits.contains(.selected) ?? true)
+    }
+    XCTAssertTrue(switched, "selection must move to Inflow: \(r.surface.accessibilityLabels())")
+  }
+}

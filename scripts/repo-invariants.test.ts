@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 
 // Rules that used to be prose in AGENTS.md and the Speedflight skill. Each one
 // guards a mistake no feature test or E2E recipe would notice until a deploy or
@@ -77,6 +77,31 @@ test("the iOS project keeps its team, bundle identifiers and one build number", 
   expect(speedflight).toContain('BUNDLE_ID="com.tinkertanker.halation"');
   expect(speedflight).toContain('TEAM_ID="PQ6U5ESLN2"');
   expect(speedflight).not.toContain("CODE_SIGNING_ALLOWED=NO archive");
+});
+
+// Failure mode: a migration drops and rebuilds an index or table that is
+// already live. Migrations are applied by hand before the Worker that needs
+// them is deployed, so the running Worker reads through whatever a migration
+// removes, and every other query that used it gets a new plan. Add beside what
+// exists instead. A drop that is really meant goes in MEANT_DROPS with its
+// reason, where a reviewer sees it.
+const LAST_MIGRATION_BEFORE_THIS_RULE = 27;
+const MEANT_DROPS: Record<string, string> = {};
+
+test("new migrations add; they do not drop what earlier migrations created", () => {
+  const dir = "apps/api/d1-migrations/";
+  const created = new Set<string>();
+  const dropped: string[] = [];
+  for (const file of readdirSync(new URL(dir, root)).filter((name) => name.endsWith(".sql")).sort()) {
+    const sql = read(dir + file).replace(/--[^\n]*/g, "");
+    const earlier = new Set(created);
+    for (const [, name] of sql.matchAll(/\bCREATE\s+(?:UNIQUE\s+)?(?:INDEX|TABLE|TRIGGER|VIEW)\s+(?:IF\s+NOT\s+EXISTS\s+)?["`]?(\w+)/gi)) created.add(name.toLowerCase());
+    if (Number(file.slice(0, 4)) <= LAST_MIGRATION_BEFORE_THIS_RULE) continue;
+    for (const [, name] of sql.matchAll(/\bDROP\s+(?:INDEX|TABLE|TRIGGER|VIEW)\s+(?:IF\s+EXISTS\s+)?["`]?(\w+)/gi)) {
+      if (earlier.has(name.toLowerCase()) && !MEANT_DROPS[`${file}: ${name}`]) dropped.push(`${file}: ${name}`);
+    }
+  }
+  expect(dropped).toEqual([]);
 });
 
 // Failure mode: a card number copied from a real statement or screenshot lands
