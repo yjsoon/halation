@@ -565,24 +565,20 @@ struct AccountsView: View {
               .font(.caption.weight(.bold))
               .foregroundStyle(.secondary)
               .rotationEffect(.degrees(isCollapsed ? -90 : 0))
-            let layout = dynamicTypeSize.isAccessibilitySize
-              ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
-              : AnyLayout(HStackLayout())
-            layout {
+            MoneyRow { stacks in
               Text(group.title)
                 .font(group.kind == .index ? .caption.weight(.semibold) : .subheadline.weight(.semibold))
                 .foregroundStyle(group.kind == .index ? Color.secondary : Theme.textPrimary)
-                .lineLimit(dynamicTypeSize.isAccessibilitySize ? 1 : nil)
-                .minimumScaleFactor(dynamicTypeSize.isAccessibilitySize ? 0.5 : 1)
-              if !dynamicTypeSize.isAccessibilitySize { Spacer() }
+                .lineLimit(stacks ? 1 : nil)
+                .minimumScaleFactor(stacks ? 0.5 : 1)
+            } figure: { stacks in
               let total = group.total(balances: balances)
               Text(MoneyCodec.displayString(for: total, currencyFormat: model.currencyFormat))
                 .font(.subheadline.weight(.semibold))
                 .monospacedDigit()
                 .foregroundStyle(.secondary)
                 .rollingNumber(total)
-                .lineLimit(1)
-                .minimumScaleFactor(0.5)
+                .moneyFigure(stacks)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
           }

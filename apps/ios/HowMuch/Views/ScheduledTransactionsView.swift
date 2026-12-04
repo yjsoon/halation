@@ -104,12 +104,8 @@ struct ScheduledTransactionRow: View {
 
   var body: some View {
     // Accessibility sizes put the amount under the payee so neither is cut.
-    let stacks = dynamicTypeSize.isAccessibilitySize
-    let layout = stacks
-      ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
-      : AnyLayout(HStackLayout(alignment: .center, spacing: 10))
     HStack(alignment: .center, spacing: 4) {
-      layout {
+      MoneyRow(spacing: 10) { _ in
         VStack(alignment: .leading, spacing: 3) {
           Text(payeeLabel)
             .font(.body.weight(.semibold))
@@ -121,17 +117,13 @@ struct ScheduledTransactionRow: View {
             .font(.footnote)
             .foregroundStyle(.secondary)
         }
-        // Side by side, the payee takes all the room the amount leaves. A
-        // spacer here took an equal share, so a wrapped payee left a wide gap.
-        .frame(maxWidth: stacks ? nil : .infinity, alignment: .leading)
-
+      } figure: { stacks in
         VStack(alignment: stacks ? .leading : .trailing, spacing: 2) {
           Text(MoneyCodec.signedDisplayString(for: schedule.amount, currencyFormat: model.currencyFormat))
             .font(.subheadline.weight(.medium))
             .monospacedDigit()
             .foregroundStyle(Theme.registerAmountColour(schedule.amount))
-            .lineLimit(stacks ? 1 : nil)
-            .minimumScaleFactor(stacks ? 0.5 : 1)
+            .moneyFigure(stacks)
           Text(schedule.recurrenceLabel)
             .font(.caption)
             .foregroundStyle(.secondary)

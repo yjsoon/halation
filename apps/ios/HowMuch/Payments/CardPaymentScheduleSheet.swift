@@ -6,7 +6,6 @@ import SwiftUI
 struct CardPaymentScheduleSheet: View {
   @Environment(AppModel.self) private var model
   @Environment(\.dismiss) private var dismiss
-  @Environment(\.dynamicTypeSize) private var dynamicTypeSize
   let accountID: String
   let statementDate: String
 
@@ -222,23 +221,17 @@ struct CardPaymentScheduleSheet: View {
           .accessibilityHidden(true)
         // Accessibility sizes put the amount under its title, so neither
         // breaks inside a word or a figure.
-        let stacks = dynamicTypeSize.isAccessibilitySize
-        let choice = stacks
-          ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
-          : AnyLayout(HStackLayout())
-        choice {
+        MoneyRow(stackedSpacing: 2) { _ in
           Text(title)
             .foregroundStyle(Theme.textPrimary)
-          if !stacks { Spacer() }
+        } figure: { stacks in
           if let value {
             Text(money(value))
               .monospacedDigit()
               .foregroundStyle(Theme.textPrimary)
-              .lineLimit(1)
-              .minimumScaleFactor(0.5)
+              .moneyFigure(stacks)
           }
         }
-        if stacks { Spacer(minLength: 0) }
       }
       .contentShape(Rectangle())
     }

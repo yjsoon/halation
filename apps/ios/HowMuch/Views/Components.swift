@@ -114,6 +114,41 @@ struct EstimateMark: View {
   }
 }
 
+/// A label with a money figure beside it. Side by side the figure keeps its
+/// own width on one line and the label takes the rest; at accessibility sizes
+/// the figure goes under the label, so neither is cut or broken inside a
+/// number. Both closures get whether the row is stacked.
+struct MoneyRow<Label: View, Figure: View>: View {
+  var spacing: CGFloat = 8
+  var stackedSpacing: CGFloat = 4
+  @ViewBuilder var label: (_ stacks: Bool) -> Label
+  @ViewBuilder var figure: (_ stacks: Bool) -> Figure
+  @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+  var body: some View {
+    let stacks = dynamicTypeSize.isAccessibilitySize
+    let layout = stacks
+      ? AnyLayout(VStackLayout(alignment: .leading, spacing: stackedSpacing))
+      : AnyLayout(HStackLayout(alignment: .center, spacing: spacing))
+    layout {
+      label(stacks)
+        .frame(maxWidth: stacks ? nil : .infinity, alignment: .leading)
+      figure(stacks)
+    }
+    .frame(maxWidth: .infinity, alignment: .leading)
+  }
+}
+
+extension View {
+  /// The figure in a `MoneyRow`: one line, at its full width beside the
+  /// label, shrinking to half under it before it would be cut.
+  func moneyFigure(_ stacks: Bool) -> some View {
+    lineLimit(1)
+      .minimumScaleFactor(stacks ? 0.5 : 1)
+      .fixedSize(horizontal: !stacks, vertical: false)
+  }
+}
+
 struct FormCardRow<Content: View>: View {
   let icon: String
   var iconColor: Color = Theme.accent
