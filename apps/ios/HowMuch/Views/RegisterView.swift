@@ -1102,7 +1102,7 @@ struct RegisterView: View {
   }
 
   /// The whole header as one row on the sunrise that `RegisterMastheadSky` draws behind the list: the
-  /// balance in the sky, with the reconcile date beside it, and the reward card's words on the ground.
+  /// balance in the sky, with the reconcile date under it, and the reward card's words on the ground.
   /// The title above already names the card, so the words carry no name unless the card's differs.
   private func mastheadRow(
     _ masthead: MastheadScene, account: Account, rewards: RegisterRewards, current: Int, working: Int,
@@ -1130,16 +1130,10 @@ struct RegisterView: View {
     .accessibilityHint("Opens reconcile.")
     return VStack(alignment: .leading, spacing: 0) {
       VStack(alignment: .leading, spacing: 0) {
-        ViewThatFits(in: .horizontal) {
-          HStack(alignment: .firstTextBaseline, spacing: 12) {
-            balance.lineLimit(1)
-            Spacer(minLength: 0)
-            reconcile
-          }
-          VStack(alignment: .leading, spacing: 0) {
-            balance
-            reconcile
-          }
+        // The caption sits under the balance, clear of the sun at the trailing end of the sky.
+        VStack(alignment: .leading, spacing: 0) {
+          balance
+          reconcile
         }
         .rollingNumber(current)
         .foregroundStyle(ink)
@@ -1177,7 +1171,7 @@ struct RegisterView: View {
     .loadsRegisterRewards(accountID: account.id)
   }
 
-  /// The reconcile date as a caption beside the balance: "Reconciled Thu 11 Sep 2025".
+  /// The reconcile date as a caption under the balance: "Reconciled Thu 11 Sep 2025".
   private func mastheadReconciled(ledger: [Transaction]) -> String {
     if let date = lastReconciledISODate(ledger: ledger) {
       return "Reconciled \(LedgerDate.friendlyString(fromISO: date))"
