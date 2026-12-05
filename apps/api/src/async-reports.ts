@@ -24,10 +24,7 @@ export class AsyncReportService {
 
   async spendingBreakdown(planId: string, filters: ReportFilters = {}): Promise<any> {
     const { linesSql, where, params } = this.lineFilters(planId, filters);
-    // Spending is every outflow. With netRefunds a refund also comes off the
-    // category and payee it is filed under, so an amount can be negative.
-    const counted = filters.netRefunds ? "(lines.amount_milli < 0 OR lines.refund = 1)" : "lines.amount_milli < 0";
-    const amountSql = filters.netRefunds ? "SUM(-lines.amount_milli)" : "SUM(ABS(lines.amount_milli))";
+    const flow = flowSql(filters.netRefunds);
     const rows = await this.db.all<Row>(
       `WITH lines AS (${linesSql})
        SELECT
@@ -35,12 +32,12 @@ export class AsyncReportService {
          COALESCE(c.name, 'Uncategorised') AS category_name,
          COALESCE(cg.id, 'uncategorised-group') AS category_group_id,
          COALESCE(cg.name, 'Uncategorised') AS category_group_name,
-         ${amountSql} AS amount,
+         SUM(${flow.spent}) AS amount,
          COUNT(*) AS transaction_count
        FROM lines
        LEFT JOIN categories c ON c.id = lines.category_id
        LEFT JOIN category_groups cg ON cg.id = c.category_group_id
-       WHERE ${where} AND ${counted}
+       WHERE ${where} AND ${flow.isSpending}
        GROUP BY 1, 2, 3, 4
        ORDER BY amount DESC, category_group_id, category_id`,
       params,
@@ -51,10 +48,10 @@ export class AsyncReportService {
        SELECT
          COALESCE(lines.payee_id, 'unknown-payee') AS payee_id,
          COALESCE(p.name, lines.payee_name_snapshot, 'Unknown') AS payee_name,
-         ${amountSql} AS amount
+         SUM(${flow.spent}) AS amount
        FROM lines
        LEFT JOIN payees p ON p.id = lines.payee_id
-       WHERE ${where} AND ${counted}
+       WHERE ${where} AND ${flow.isSpending}
        GROUP BY 1, 2
        ORDER BY amount DESC, payee_id, payee_name
        LIMIT ${limit}`,
@@ -89,20 +86,12 @@ export class AsyncReportService {
   async incomeVsSpending(planId: string, filters: ReportFilters = {}): Promise<any> {
     const { linesSql, where, params } = this.lineFilters(planId, filters);
     const interval = filters.interval ?? "month";
-    // By sign unless netRefunds: then a refund leaves income and comes off
-    // spending, which can make a period's spending negative. Net is the same.
-    const incomeSql = filters.netRefunds
-      ? "CASE WHEN lines.amount_milli > 0 AND lines.refund = 0 THEN lines.amount_milli ELSE 0 END"
-      : "CASE WHEN lines.amount_milli > 0 THEN lines.amount_milli ELSE 0 END";
-    const spendingSql = filters.netRefunds
-      ? "CASE WHEN lines.amount_milli < 0 OR lines.refund = 1 THEN -lines.amount_milli ELSE 0 END"
-      : "CASE WHEN lines.amount_milli < 0 THEN ABS(lines.amount_milli) ELSE 0 END";
+    const flow = flowSql(filters.netRefunds);
     const rows = await this.db.all<Row>(
       `WITH lines AS (${linesSql})
        SELECT
          ${periodSql(interval)} AS period,
-         SUM(${incomeSql}) AS income,
-         SUM(${spendingSql}) AS spending
+         ${flow.totals}
        FROM lines
        WHERE ${where}
        GROUP BY period
@@ -113,6 +102,8 @@ export class AsyncReportService {
     let cumulativeNet = 0;
     return {
       interval,
+      // So a client can tell a server from before the option, which ignores it.
+      net_refunds: filters.netRefunds === true,
       periods: rows.map((row) => {
         const income = Number(row.income ?? 0);
         const spending = Number(row.spending ?? 0);
@@ -125,16 +116,16 @@ export class AsyncReportService {
 
   /**
    * Per-window income/spending groups using the same line-item rules as
-   * `incomeVsSpending`: sign-based, plain transfers out, categorised
-   * transfers in, split lines as lines, no quiet-group exclusion.
+   * `incomeVsSpending`: by sign or net of refunds, plain transfers out,
+   * categorised transfers in, split lines as lines, no quiet-group exclusion.
    */
   async incomeVsSpendingGroups(planId: string, filters: ReportFilters = {}): Promise<any> {
     const { linesSql, where, params } = this.lineFilters(planId, filters);
+    const flow = flowSql(filters.netRefunds);
     const totals = await this.db.get<Row>(
       `WITH lines AS (${linesSql})
        SELECT
-         SUM(CASE WHEN lines.amount_milli > 0 THEN lines.amount_milli ELSE 0 END) AS income,
-         SUM(CASE WHEN lines.amount_milli < 0 THEN ABS(lines.amount_milli) ELSE 0 END) AS spending
+         ${flow.totals}
        FROM lines
        WHERE ${where}`,
       params,
@@ -152,7 +143,7 @@ export class AsyncReportService {
        FROM lines
        LEFT JOIN payees p ON p.id = lines.payee_id
        LEFT JOIN categories c ON c.id = lines.category_id
-       WHERE ${where} AND lines.amount_milli > 0
+       WHERE ${where} AND ${flow.isIncome}
        GROUP BY 1, 2`,
       params,
     );
@@ -165,7 +156,7 @@ export class AsyncReportService {
          COUNT(*) AS transaction_count
        FROM lines
        LEFT JOIN categories c ON c.id = lines.category_id
-       WHERE ${where} AND lines.amount_milli > 0
+       WHERE ${where} AND ${flow.isIncome}
        GROUP BY 1, 2`,
       params,
     );
@@ -176,12 +167,13 @@ export class AsyncReportService {
          COALESCE(c.name, 'Uncategorised') AS category_name,
          COALESCE(cg.id, 'uncategorised-group') AS category_group_id,
          COALESCE(cg.name, 'Uncategorised') AS category_group_name,
-         SUM(ABS(lines.amount_milli)) AS amount,
-         COUNT(*) AS transaction_count
+         SUM(${flow.spent}) AS amount,
+         COUNT(*) AS transaction_count,
+         SUM(lines.refund) AS refund_count
        FROM lines
        LEFT JOIN categories c ON c.id = lines.category_id
        LEFT JOIN category_groups cg ON cg.id = c.category_group_id
-       WHERE ${where} AND lines.amount_milli < 0
+       WHERE ${where} AND ${flow.isSpending}
        GROUP BY 1, 2, 3, 4`,
       params,
     );
@@ -424,6 +416,22 @@ export class AsyncReportService {
     appendInFilter(clauses, params, "lines.payee_id", filters.payeeIds);
     return { linesSql: lineItemsSql(inner.join(" AND ")), where: clauses.length ? clauses.join(" AND ") : "1=1", params };
   }
+}
+
+/**
+ * How a line counts. By sign, every inflow is income and every outflow is
+ * spending. Net of refunds, a refund leaves income and comes off spending, so
+ * a category's, payee's or period's spending can be negative; net is the same.
+ */
+function flowSql(netRefunds: boolean | undefined) {
+  const flow = netRefunds
+    ? { isIncome: "(lines.amount_milli > 0 AND lines.refund = 0)", isSpending: "(lines.amount_milli < 0 OR lines.refund = 1)", spent: "-lines.amount_milli" }
+    : { isIncome: "lines.amount_milli > 0", isSpending: "lines.amount_milli < 0", spent: "ABS(lines.amount_milli)" };
+  return {
+    ...flow,
+    totals: `SUM(CASE WHEN ${flow.isIncome} THEN lines.amount_milli ELSE 0 END) AS income,
+         SUM(CASE WHEN ${flow.isSpending} THEN ${flow.spent} ELSE 0 END) AS spending`,
+  };
 }
 
 /**

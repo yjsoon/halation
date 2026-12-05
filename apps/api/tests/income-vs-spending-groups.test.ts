@@ -301,6 +301,55 @@ describe("net_refunds", () => {
     ]);
   });
 
+  // The period detail's tabs follow the same rule: a refund is not income by
+  // payee or by category, and it comes off the category it is filed under.
+  test("income-vs-spending-groups keeps refunds out of income and nets them by category", async () => {
+    const harness = await nativeHarness();
+    harnesses.push(harness);
+    await seedRefundLedger(harness);
+
+    const bySign = await get(harness, "income-vs-spending-groups");
+    expect([bySign.data.income, bySign.data.spending]).toEqual([2_625_000, 480_000]);
+
+    const net = await get(harness, "income-vs-spending-groups", "&net_refunds=true");
+    expect([net.data.income, net.data.spending, net.data.net]).toEqual([2_525_000, 380_000, 2_145_000]);
+    // Acme paid 2_000_000 with no category and 500_000 under Inflow. The
+    // split's 25_000 line has no payee. FairPrice only refunded, so it is gone.
+    expect(net.data.income_by_payee.map((row: any) => [row.payee_name, row.amount, row.transaction_count, row.category_name])).toEqual([
+      ["Acme Corp", 2_500_000, 2, "Multiple categories"],
+      ["No payee", 25_000, 1, "Uncategorised"],
+    ]);
+    expect(net.data.income_by_payee[0].share).toBe(2_500_000 / 2_525_000);
+    expect(net.data.income_by_category.map((row: any) => [row.category_id, row.amount, row.transaction_count])).toEqual([
+      ["uncategorised", 2_025_000, 2],
+      ["rta", 500_000, 1],
+    ]);
+    // Groceries: 300_000 spent, 50_000 and the split's 15_000 refunded.
+    expect(net.data.spending_by_category.map((row: any) => [row.category_id, row.amount, row.transaction_count])).toEqual([
+      ["groceries", 235_000, 3],
+      ["dining", 150_000, 1],
+      ["hidden-fees", 15_000, 2],
+      ["uncategorised", 10_000, 1],
+      ["gifts", -30_000, 1],
+    ]);
+    expect(net.data.spending_by_category[0].share).toBe(235_000 / 410_000);
+    expect(net.data.spending_by_category[4].share).toBe(0);
+    // A client lists a category's lines by sign unless it has refunds, so
+    // each row says how many. Uncategorised inflows are income, never refunds.
+    expect(net.data.spending_by_category.map((row: any) => row.refund_count)).toEqual([2, 0, 1, 0, 1]);
+    expect(bySign.data.spending_by_category.map((row: any) => row.refund_count)).toEqual([0, 0, 0, 0]);
+  });
+
+  // An app talking to a server from before the option gets figures by sign
+  // and no word of it, so the report says which rule it used.
+  test("income-vs-spending says whether refunds were netted", async () => {
+    const harness = await nativeHarness();
+    harnesses.push(harness);
+    await seedRefundLedger(harness);
+    expect((await get(harness, "income-vs-spending")).data.net_refunds).toBe(false);
+    expect((await get(harness, "income-vs-spending", "&net_refunds=true")).data.net_refunds).toBe(true);
+  });
+
   // Salary and Other income live in the starter Income group. They are
   // categorised inflows, and a grocery refund is too, but only the refund
   // comes off spending. Pay stays income, and out of the spending breakdown.

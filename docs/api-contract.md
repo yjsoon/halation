@@ -937,22 +937,27 @@ payment to a tracking account) as spending, matching YNAB; only uncategorised
 transfer legs are excluded. `include_transfers=true` includes every transfer
 line.
 
-`spending-breakdown` and `income-vs-spending` count by sign by default: every
-inflow is income and every outflow is spending. `net_refunds=true` treats an
-inflow filed under a spending category as a refund. It leaves `income` and comes
-off `spending`, under the category and payee it is filed under, so a category's,
-payee's or period's amount can be negative; `net` does not change. These stay
-income: an uncategorised inflow, a category named `Inflow: ...` (where a YNAB
-import files income), and a group named `Income` (the starter Salary and Other
-income categories). With `net_refunds`, `share` is the share of the positive
-amounts and is `0` for a negative one. The iOS Month to Date card uses it;
-`income-vs-spending-groups` and the other reports do not take it.
+`spending-breakdown`, `income-vs-spending` and `income-vs-spending-groups` count
+by sign by default: every inflow is income and every outflow is spending.
+`net_refunds=true` treats an inflow filed under a spending category as a refund.
+It leaves `income` and comes off `spending`, under the category and payee it is
+filed under, so a category's, payee's or period's amount can be negative; `net`
+does not change. These stay income: an uncategorised inflow, a category named
+`Inflow: ...` (where a YNAB import files income), and a group named `Income`
+(the starter Salary and Other income categories). With `net_refunds`, `share` is
+the share of the positive amounts and is `0` for a negative one.
+`income-vs-spending` returns `net_refunds: true` when it netted them, so a
+client can tell a server from before the option, which ignores it. The iOS
+Insights tab asks for every one of these reports net of refunds, and shows the
+month's `income` as earned; the other reports do not take the option.
 
 `income-vs-spending-groups` uses those same line-item rules for one `from`/`to`
 window and returns `income`, `spending`, `net`, `income_by_payee`,
 `income_by_category`, and `spending_by_category`. Each group carries `amount`,
 `share`, and `transaction_count`. Payee rows add `category_count` and either
-the single category or `Multiple categories`. Empty windows return zeros and
+the single category or `Multiple categories`. Spending rows add `refund_count`,
+how many of the category's lines are refunds (`0` by sign): a client listing
+the category's lines takes outflows only unless it has refunds. Empty windows return zeros and
 empty arrays — they do not invent period rows. The period list on
 `income-vs-spending` still omits months, weeks, and years with no activity.
 
