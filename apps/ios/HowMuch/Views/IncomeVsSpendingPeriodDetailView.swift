@@ -523,11 +523,16 @@ struct IncomeVsSpendingPeriodDetailView: View {
         }
         StackedShareBar(segments: incomeSegments(groups.incomeByPayee))
         VStack(spacing: 0) {
-          let refundCategoryIDs = Self.refundCategoryIDs(in: model.categoryGroups)
+          // A spending row reports a refund only once this report took
+          // refunds out of income. An older worker omits the count and
+          // still files those inflows as income, so the list keeps them.
+          let refundCategoryIDs = groups.spendingByCategory.contains { ($0.refundCount ?? 0) > 0 }
+            ? Self.refundCategoryIDs(in: model.categoryGroups)
+            : nil
           ForEach(Array(groups.incomeByPayee.enumerated()), id: \.element.id) { index, group in
             NavigationLink {
-              // This row's income leaves refunds out. A sign check would
-              // still list a return filed under a spending category.
+              // The set drops returns the report already took out of this
+              // row. A sign check would still list them.
               registerLink(payee: group, amountFilter: .income, refundCategoryIDs: refundCategoryIDs)
             } label: {
               incomeRow(group, index: index)
