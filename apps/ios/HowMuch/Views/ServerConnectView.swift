@@ -68,6 +68,27 @@ struct CategoriserNoticeSection: View {
   }
 }
 
+/// Settings → Server → Automatic categories: the same notice as a page of its
+/// own, for a server the user is already signed in to.
+struct CategoriserDetailView: View {
+  var body: some View {
+    Form {
+      Section {
+        Text("TypeSafe uses transaction data to categorise automatically.")
+          .accessibilityIdentifier("server-categoriser-notice")
+        Text(CategoriserNoticeSection.details)
+          .font(.footnote)
+          .foregroundStyle(.secondary)
+          .accessibilityIdentifier("server-categoriser-details")
+      } footer: {
+        Text("Whoever runs this server sets this. It can’t be changed from the app.")
+      }
+    }
+    .navigationTitle("Automatic categories")
+    .navigationBarTitleDisplayMode(.inline)
+  }
+}
+
 /// The requests behind "Connect to a server": a local client for the
 /// on-device ledger and a server client for the signed-in plan.
 struct ServerConnector {

@@ -1235,24 +1235,28 @@ async function handleAuth(request: Request, url: URL, store: AuthStore, config: 
         // category. Public, so the iOS connect flow can say so before it
         // switches to this server.
         categoriser_enabled: !!config.typesafeApiKey,
+        // Native bearer sessions may manage personal API tokens here. Servers
+        // before this refuse them with a 401, which a native client would take
+        // for an expired session, so clients offer it only when this is true.
+        native_personal_tokens: true,
       },
     });
   }
 
   if (path === "/api/auth/personal-tokens" && method === "GET") {
-    const principal = await authenticate(request, store, config.apiToken);
-    if (!principal || principal.kind !== "session" || principal.transport !== "cookie") {
+    const principal = await tokenManager(request, store, config.apiToken);
+    if (!principal) {
       return authError(401, "not_authorized", "A signed-in account is required");
     }
     return authJson({ data: { tokens: await store.listPersonalApiTokens(principal.id) } });
   }
 
   if (path === "/api/auth/personal-tokens" && method === "POST") {
-    const principal = await authenticate(request, store, config.apiToken);
-    if (!principal || principal.kind !== "session" || principal.transport !== "cookie") {
+    const principal = await tokenManager(request, store, config.apiToken);
+    if (!principal) {
       return authError(401, "not_authorized", "A signed-in account is required");
     }
-    if (!sameOrigin(request, url)) {
+    if (principal.transport === "cookie" && !sameOrigin(request, url)) {
       return authError(403, "forbidden", "CSRF validation failed");
     }
     const body = await readJson(request);
@@ -1277,11 +1281,11 @@ async function handleAuth(request: Request, url: URL, store: AuthStore, config: 
 
   const tokenMatch = path.match(/^\/api\/auth\/personal-tokens\/([0-9a-f]{32})$/);
   if (tokenMatch && method === "DELETE") {
-    const principal = await authenticate(request, store, config.apiToken);
-    if (!principal || principal.kind !== "session" || principal.transport !== "cookie") {
+    const principal = await tokenManager(request, store, config.apiToken);
+    if (!principal) {
       return authError(401, "not_authorized", "A signed-in account is required");
     }
-    if (!sameOrigin(request, url)) {
+    if (principal.transport === "cookie" && !sameOrigin(request, url)) {
       return authError(403, "forbidden", "CSRF validation failed");
     }
     const revoked = await store.revokePersonalApiToken(
@@ -1481,6 +1485,16 @@ async function authenticate(request: Request, store: AuthStore, apiToken?: strin
   if (!token) return null;
   const user = await store.authenticateSession(sha256(token), Math.floor(Date.now() / 1_000));
   return user ? { kind: "session", transport: "cookie", ...user } : null;
+}
+
+/**
+ * Who may list, create and revoke personal API tokens: a person signed in on
+ * the web (cookie) or in the app (native bearer session). The static token and
+ * personal tokens are machine credentials, so a token can never mint another.
+ */
+async function tokenManager(request: Request, store: AuthStore, apiToken?: string) {
+  const principal = await authenticate(request, store, apiToken);
+  return principal?.kind === "session" ? principal : null;
 }
 
 function cookieToken(request: Request): string | null {

@@ -580,22 +580,18 @@ struct SpendingBreakdownDetailView: View {
 
   private func groupSection(_ section: SpendingGroupSection, total: Int, maxAmount: Int) -> some View {
     VStack(alignment: .leading, spacing: 8) {
-      let layout = dynamicTypeSize.isAccessibilitySize
-        ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
-        : AnyLayout(HStackLayout())
-      layout {
+      MoneyRow { _ in
         Text(section.name)
           .font(.subheadline.weight(.semibold))
           .foregroundStyle(Theme.textPrimary)
-        if !dynamicTypeSize.isAccessibilitySize { Spacer() }
+      } figure: { stacks in
         HStack {
           Text(MoneyCodec.displayString(for: section.amount, currencyFormat: model.currencyFormat))
             .font(.subheadline.weight(.semibold))
             .monospacedDigit()
             .foregroundStyle(Theme.textPrimary)
             .rollingNumber(section.amount)
-            .lineLimit(dynamicTypeSize.isAccessibilitySize ? 1 : nil)
-            .minimumScaleFactor(dynamicTypeSize.isAccessibilitySize ? 0.5 : 1)
+            .moneyFigure(stacks)
           Text(total > 0 ? shareLabel(Double(section.amount) / Double(total)) : "—")
             .font(.caption)
             .foregroundStyle(.secondary)
@@ -1042,26 +1038,21 @@ struct NetWorthDetailView: View {
     case .debts: Theme.outflow
     case .empty: .secondary
     }
-    let stacks = dynamicTypeSize.isAccessibilitySize
-    let layout = stacks
-      ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
-      : AnyLayout(HStackLayout())
-    return layout {
+    return MoneyRow { _ in
       Text(group.title)
         .foregroundStyle(colour)
-      if !stacks { Spacer() }
+    } figure: { stacks in
       if group.kind != .empty {
         Text(MoneyCodec.displayString(for: group.total, currencyFormat: model.currencyFormat))
           .monospacedDigit()
           .foregroundStyle(Theme.textPrimary)
-          .lineLimit(1)
-          .minimumScaleFactor(0.5)
+          .moneyFigure(stacks)
       }
     }
     .font(.footnote.weight(.semibold))
     .padding(.horizontal, 16)
     .padding(.vertical, 8)
-    .frame(maxWidth: .infinity, alignment: stacks ? .leading : .center)
+    .frame(maxWidth: .infinity, alignment: .leading)
     .background(Theme.surfaceMuted.opacity(0.6))
     .accessibilityElement(children: .combine)
   }
@@ -1699,21 +1690,18 @@ struct AgeOfMoneyDetailView: View {
   }
 
   private func filledPeriodRow(_ period: AgeOfMoneyPeriod) -> some View {
-    let stacks = dynamicTypeSize.isAccessibilitySize
-    let layout = stacks
-      ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
-      : AnyLayout(HStackLayout())
-    return VStack(alignment: .leading, spacing: 4) {
-      layout {
+    VStack(alignment: .leading, spacing: 4) {
+      MoneyRow { _ in
         Text(LedgerDate.periodLabel(period.period))
           .font(.subheadline)
           .foregroundStyle(Theme.textPrimary)
-        if !stacks { Spacer() }
+      } figure: { stacks in
         if let age = period.ageOfMoneyDays {
           Text(ReflectMaths.daysLabel(Int(age.rounded())))
             .font(.subheadline.weight(.medium))
             .monospacedDigit()
             .foregroundStyle(Theme.textPrimary)
+            .moneyFigure(stacks)
         } else {
           Text("—")
             .foregroundStyle(.secondary)
