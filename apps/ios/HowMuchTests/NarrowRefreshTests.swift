@@ -133,8 +133,8 @@ final class NarrowRefreshTests: XCTestCase {
     XCTAssertEqual(model.reportsPhase, .loaded, "the fixture must serve all four reports")
     XCTAssertEqual(
       afterFirstAppearance,
-      6,
-      "the first appearance fetches the four reports, the daily spending and the earned income, saw \(afterFirstAppearance)"
+      5,
+      "the first appearance fetches the four reports and the daily spending, saw \(afterFirstAppearance)"
     )
 
     await model.refreshReportsIfNeeded()
@@ -147,40 +147,8 @@ final class NarrowRefreshTests: XCTestCase {
     await model.refreshReportsIfNeeded(force: true)
     XCTAssertEqual(
       NarrowRefreshProtocol.reportRequestCount(),
-      afterFirstAppearance + 6,
+      afterFirstAppearance + 5,
       "pull-to-refresh on Reflect must bypass the knowledge cache"
-    )
-  }
-
-  /// Earned asks for income in "Inflow: Ready to Assign" by its category id.
-  /// Reports fetched before the categories arrived asked without it, so they
-  /// are stale once the id is known, even though nothing else has moved.
-  func testReportsRefetchOnceTheInflowCategoryIsKnown() async {
-    let model = makeModel()
-    await model.refreshAll()
-    await model.refreshReportsIfNeeded()
-    let afterFirstAppearance = NarrowRefreshProtocol.reportRequestCount()
-
-    model.categoryGroups = [
-      CategoryGroup(
-        id: "grp-internal", name: "Internal Master Category", hidden: false, deleted: false,
-        categories: [
-          Category(id: "cat-rta", categoryGroupID: "grp-internal", name: "Inflow: Ready to Assign", deleted: false),
-        ]
-      ),
-    ]
-    await model.refreshReportsIfNeeded()
-    XCTAssertEqual(
-      NarrowRefreshProtocol.reportRequestCount(),
-      afterFirstAppearance + 6,
-      "a newly known Inflow category must refetch the reports"
-    )
-
-    await model.refreshReportsIfNeeded()
-    XCTAssertEqual(
-      NarrowRefreshProtocol.reportRequestCount(),
-      afterFirstAppearance + 6,
-      "and then serve the cache again"
     )
   }
 
@@ -189,7 +157,7 @@ final class NarrowRefreshTests: XCTestCase {
     await model.refreshAll()
     await model.refreshReportsIfNeeded()
     let afterFirstAppearance = NarrowRefreshProtocol.reportRequestCount()
-    XCTAssertEqual(afterFirstAppearance, 6)
+    XCTAssertEqual(afterFirstAppearance, 5)
 
     let generationBefore = model.reportsRefreshGeneration
     try await model.deleteTransaction(NarrowRefreshProtocol.unclearedTransaction())
@@ -198,7 +166,7 @@ final class NarrowRefreshTests: XCTestCase {
     await model.refreshReportsIfNeeded()
     XCTAssertEqual(
       NarrowRefreshProtocol.reportRequestCount(),
-      afterFirstAppearance + 6,
+      afterFirstAppearance + 5,
       "an edit must make the next Reflect appearance refetch"
     )
   }

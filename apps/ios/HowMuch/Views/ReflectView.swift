@@ -79,12 +79,6 @@ struct ReflectView: View {
       guard phase == .active, isOnScreen else { return }
       Task { await model.refreshReportsIfNeeded() }
     }
-    // Earned is asked for by category id: reports requested before the
-    // categories loaded are refetched once the Inflow category is known.
-    .onChange(of: ReflectMaths.earnedCategoryIDs(model.categoryGroups)) {
-      guard isOnScreen else { return }
-      Task { await model.refreshReportsIfNeeded() }
-    }
     .task {
       for await _ in NotificationCenter.default.notifications(named: .NSCalendarDayChanged) {
         await model.refreshReportsIfNeeded()
@@ -351,7 +345,7 @@ struct ReflectView: View {
         )
         if !rows.isEmpty {
           PairedColumnChart(
-            pairs: rows.map { (Double($0.income), Double(abs($0.spending))) },
+            pairs: rows.map { (Double($0.income), Double($0.spending)) },
             labels: LedgerDate.periodAxisLabels(rows.map(\.period)),
             voice: .money(
               "Income and spending",
@@ -558,16 +552,6 @@ enum ReflectMaths {
     )
   }
 
-  /// The report filter for income with no category: the uncategorised
-  /// pseudo-category, plus "Inflow: Ready to Assign", the bookkeeping
-  /// category a YNAB import files income under. The rewards engine draws the
-  /// same line between income and a refund (`isSpendRefund`).
-  static func earnedCategoryIDs(_ groups: [CategoryGroup]) -> [String] {
-    [CategoryGroup.uncategorisedCategoryID] + groups.flatMap(\.categories)
-      .filter { $0.name.trimmingCharacters(in: .whitespaces).lowercased().hasPrefix("inflow:") }
-      .map(\.id)
-  }
-
   static func split(_ groups: [SpendingBreakdownGroup]) -> (primary: [SpendingBreakdownGroup], quiet: [SpendingBreakdownGroup]) {
     let primary = groups.filter { !CategoryGroup.isQuietName($0.categoryGroupName) }
     let quiet = groups.filter { CategoryGroup.isQuietName($0.categoryGroupName) }
@@ -619,9 +603,10 @@ struct MonthToDate: Equatable {
   /// Spending on each day from the 1st to today, in milliunits, net of
   /// refunds: a day refunded more than it spent is negative.
   let daily: [Int]
-  /// The month's income with no category, so a refund, which is filed under
-  /// what it refunds, is left out. `nil` when the reports in hand were
-  /// fetched without it. `includeQuiet` hides spending and leaves this alone.
+  /// The month's income once refunds are netted: every inflow that is not a
+  /// refund. `nil` when the reports in hand count by sign (an older server,
+  /// or a cache from before), since their income has the refunds in it.
+  /// `includeQuiet` hides spending and leaves this alone.
   let earned: Int?
 
   init?(_ spending: DailySpending, includeQuiet: Bool, now: Date, calendar: Calendar = LedgerDate.gregorian) {
@@ -648,7 +633,7 @@ struct MonthToDate: Equatable {
     day = amounts.count
     daysInMonth = days
     daily = amounts
-    earned = spending.earned.map { $0.periods.map(\.income).saturatingSum() }
+    earned = spending.all.netRefunds == true ? spending.all.periods.map(\.income).saturatingSum() : nil
   }
 
   private static func byDate(_ report: IncomeVsSpendingReport) -> [String: Int] {

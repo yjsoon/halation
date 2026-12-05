@@ -280,7 +280,7 @@ enum IncomeVsSpendingMaths {
   /// One scale for every row's income and spending bars, so the bars compare
   /// across periods rather than each row filling its own width.
   static func barScale(rows: [PeriodRow]) -> Int {
-    max(1, rows.map(\.income).max() ?? 0, rows.map { abs($0.spending) }.max() ?? 0)
+    max(1, rows.map(\.income).max() ?? 0, rows.map(\.spending).max() ?? 0)
   }
 
   /// The line under an empty tab: the period by its real span, with

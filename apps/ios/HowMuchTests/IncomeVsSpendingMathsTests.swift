@@ -20,8 +20,7 @@ final class IncomeVsSpendingMathsTests: XCTestCase {
         interval: "day",
         periods: keys.map { period($0, income: 0, spending: 10_000, net: -10_000, cumulative: 0) }
       ),
-      quiet: nil,
-      earned: nil
+      quiet: nil
     )
     let pace = MonthToDate(spending, includeQuiet: false, now: now, calendar: hebrew)
     XCTAssertEqual(pace?.daily.count, keys.count)
@@ -29,42 +28,38 @@ final class IncomeVsSpendingMathsTests: XCTestCase {
     XCTAssertEqual(pace?.today, 10_000)
   }
 
-  /// Earned is income with no category. A refund is categorised, so it is in
-  /// the month's income but not in earned; hiding quiet groups applies to
-  /// spending and leaves earned alone.
-  func testMonthToDateEarnedIsUncategorisedIncomeOnly() {
+  /// Earned is the income the server reports once refunds are netted: an
+  /// inflow is then either earned or a refund, never both and never neither.
+  /// Hiding quiet groups applies to spending and leaves earned alone.
+  func testMonthToDateEarnedIsTheIncomeNetOfRefunds() {
     let now = ISO8601DateFormatter().date(from: "2026-10-03T12:00:00Z")!
-    let all = IncomeVsSpendingReport(
-      interval: "day",
-      periods: [
-        period("2026-10-01", income: 5_000_000, spending: 30_000, net: 4_970_000, cumulative: 4_970_000),
-        period("2026-10-03", income: 32_500, spending: 80_000, net: -47_500, cumulative: 4_922_500),
-      ]
-    )
+    let days = [
+      period("2026-10-01", income: 5_000_000, spending: 30_000, net: 4_970_000, cumulative: 4_970_000),
+      period("2026-10-03", income: 12_500, spending: 60_000, net: -47_500, cumulative: 4_922_500),
+    ]
     let quiet = IncomeVsSpendingReport(
       interval: "day",
       periods: [period("2026-10-01", income: 5_000_000, spending: 20_000, net: 4_980_000, cumulative: 4_980_000)]
     )
     let spending = DailySpending(
       monthStart: "2026-10-01",
-      all: all,
-      quiet: quiet,
-      earned: IncomeVsSpendingReport(
-        interval: "day",
-        periods: [
-          period("2026-10-01", income: 5_000_000, spending: 0, net: 5_000_000, cumulative: 5_000_000),
-          period("2026-10-03", income: 12_500, spending: 0, net: 12_500, cumulative: 5_012_500),
-        ]
-      )
+      all: IncomeVsSpendingReport(interval: "day", periods: days, netRefunds: true),
+      quiet: quiet
     )
     let hidingQuiet = MonthToDate(spending, includeQuiet: false, now: now)
-    XCTAssertEqual(hidingQuiet?.total, 90_000)
+    XCTAssertEqual(hidingQuiet?.total, 70_000)
     XCTAssertEqual(hidingQuiet?.earned, 5_012_500)
     XCTAssertEqual(MonthToDate(spending, includeQuiet: true, now: now)?.earned, 5_012_500)
-    // Reports cached before the card showed earned carry no such figure:
-    // show none, not the month's whole income with its refunds.
-    let cachedBefore = DailySpending(monthStart: "2026-10-01", all: all, quiet: quiet, earned: nil)
-    XCTAssertNil(MonthToDate(cachedBefore, includeQuiet: false, now: now)?.earned)
+    // A server from before the option, or reports cached before it, count
+    // refunds as income: show no earned figure, not one with refunds in it.
+    for answered in [false, nil] as [Bool?] {
+      let bySign = DailySpending(
+        monthStart: "2026-10-01",
+        all: IncomeVsSpendingReport(interval: "day", periods: days, netRefunds: answered),
+        quiet: quiet
+      )
+      XCTAssertNil(MonthToDate(bySign, includeQuiet: false, now: now)?.earned)
+    }
   }
 
   /// Refunds come out of spent: the overview asks the server to net them, so
@@ -85,8 +80,7 @@ final class IncomeVsSpendingMathsTests: XCTestCase {
       quiet: IncomeVsSpendingReport(
         interval: "day",
         periods: [period("2026-10-02", income: 0, spending: -5_000, net: 5_000, cumulative: 5_000)]
-      ),
-      earned: nil
+      )
     )
     let pace = MonthToDate(spending, includeQuiet: false, now: now)
     XCTAssertEqual(pace?.daily, [120_000, 15_000, -50_000])
@@ -107,27 +101,6 @@ final class IncomeVsSpendingMathsTests: XCTestCase {
     let rows = [row("groceries", 300_000), row("dining", 100_000), row("gifts", -30_000)]
     XCTAssertEqual(ReflectMaths.shareSegments(rows, limit: 5).map(\.fraction), [0.75, 0.25])
     XCTAssertEqual(ReflectMaths.shareSegments(rows, limit: 1).map(\.fraction), [0.75, 0.25])
-  }
-
-  /// "No category" is the uncategorised pseudo-category plus YNAB's own
-  /// "Inflow: Ready to Assign", which an import files income under. A name
-  /// that merely mentions inflows, or any other quiet category, is a refund's
-  /// category like the rest.
-  func testEarnedCategoriesAreUncategorisedAndInflow() {
-    func group(_ id: String, _ name: String, _ categories: [(String, String)]) -> CategoryGroup {
-      CategoryGroup(
-        id: id, name: name, hidden: false, deleted: false,
-        categories: categories.map { Category(id: $0.0, categoryGroupID: id, name: $0.1, deleted: false) }
-      )
-    }
-    let groups = [
-      group("grp-internal", "Internal Master Category", [
-        ("cat-rta", "Inflow: Ready to Assign"), ("cat-internal-other", "Deferred Income SubCategory"),
-      ]),
-      group("grp-everyday", "Everyday", [("cat-groceries", "Groceries"), ("cat-mentions", "Cash inflow fees")]),
-      group("grp-income", "Income", [("cat-salary", "Salary")]),
-    ]
-    XCTAssertEqual(ReflectMaths.earnedCategoryIDs(groups), ["uncategorised", "cat-rta"])
   }
 
   func testActivityIsMatchedByPeriodPrefix() {

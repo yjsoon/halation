@@ -300,10 +300,6 @@ final class AppModel {
   private var reportsGenerationAtLastFetch: Int?
   /// When the reports in force were requested.
   private var reportsFetchedAt: Date?
-  /// The categories the reports in force asked for as earned. `nil` for
-  /// reports read from the cache. Reports requested before the categories
-  /// loaded asked without "Inflow: Ready to Assign" and are stale once it is known.
-  private var reportsEarnedCategoryIDs: [String]?
   /// The running report fetch, if any.
   @ObservationIgnored private var reportsFetchInFlight: (token: Int, generation: Int, task: Task<Bool, Never>)?
   private var reportsFetchToken = 0
@@ -700,7 +696,6 @@ final class AppModel {
     reportsKnowledge = nil
     reportsGenerationAtLastFetch = nil
     reportsFetchedAt = nil
-    reportsEarnedCategoryIDs = nil
     ledgerPageGeneration += 1
     ledgerReadGeneration &+= 1
     inFlightLedgerReads.removeAll()
@@ -2328,12 +2323,9 @@ final class AppModel {
       await refreshReportsIfNeeded()
       return
     }
-    let earnedCategoriesMoved = reportsEarnedCategoryIDs.map {
-      $0 != ReflectMaths.earnedCategoryIDs(categoryGroups)
-    } ?? false
     guard ReportsRefreshPolicy.shouldFetch(
       phase: reportsPhase,
-      force: force || earnedCategoriesMoved,
+      force: force,
       lastKnowledge: reportsKnowledge,
       currentKnowledge: serverKnowledge,
       lastMutationGeneration: reportsGenerationAtLastFetch,
@@ -2781,7 +2773,6 @@ final class AppModel {
     reportsKnowledge = nil
     reportsGenerationAtLastFetch = nil
     reportsFetchedAt = nil
-    reportsEarnedCategoryIDs = nil
     reportsFetchInFlight = nil
     queuedRefresh = .none
     // ReflectView's only trigger is `.task(id: reportsRefreshGeneration)`, so
@@ -3340,7 +3331,6 @@ final class AppModel {
     let planID = settings.planID
     let scope = activeViewPrefsScope
     let client = apiClient
-    let earnedCategoryIDs = ReflectMaths.earnedCategoryIDs(categoryGroups)
     if !quiet {
       reportsPhase = .loading
     }
@@ -3350,13 +3340,14 @@ final class AppModel {
       let yearStart = LedgerDate.gregorian.date(byAdding: .month, value: -11, to: monthStart) ?? monthStart
       let today = now.isoDateString
 
-      // The month-to-date card counts a refund against spending, so its
-      // breakdown and its days are asked for net of refunds.
+      // Insights counts a refund against spending, not as income, so every
+      // spending and income figure here is asked for net of refunds. The
+      // days' income is then what the month-to-date card shows as earned.
       async let spending = client.fetchSpendingBreakdown(
         planID: planID, from: monthStart.isoDateString, to: today, netRefunds: true
       )
       async let income = client.fetchIncomeVsSpending(
-        planID: planID, from: yearStart.isoDateString, to: today, interval: .month
+        planID: planID, from: yearStart.isoDateString, to: today, interval: .month, netRefunds: true
       )
       async let worth = client.fetchNetWorth(
         planID: planID, from: yearStart.isoDateString, to: today, interval: .month,
@@ -3366,14 +3357,9 @@ final class AppModel {
       async let daily = client.fetchIncomeVsSpending(
         planID: planID, from: monthStart.isoDateString, to: today, interval: .day, netRefunds: true
       )
-      // Income with no category, for the month-to-date card's earned line.
-      async let earned = client.fetchIncomeVsSpending(
-        planID: planID, from: monthStart.isoDateString, to: today, interval: .day,
-        categoryIDs: earnedCategoryIDs
-      )
 
-      let (spendingReport, incomeReport, worthReport, ageReport, dailyReport, earnedReport) =
-        try await (spending, income, worth, age, daily, earned)
+      let (spendingReport, incomeReport, worthReport, ageReport, dailyReport) =
+        try await (spending, income, worth, age, daily)
       // The breakdown hides quiet groups unless asked; fetch their days
       // separately so the month-to-date card can agree with it either way.
       // The month's breakdown names every quiet category with spending.
@@ -3396,10 +3382,9 @@ final class AppModel {
       netWorth = worthReport
       ageOfMoney = ageReport
       dailySpending = DailySpending(
-        monthStart: monthStart.isoDateString, all: dailyReport, quiet: quietReport, earned: earnedReport
+        monthStart: monthStart.isoDateString, all: dailyReport, quiet: quietReport
       )
       reflectMonth = ReportsSnapshot.month(of: monthStart)
-      reportsEarnedCategoryIDs = earnedCategoryIDs
       reportsPhase = .loaded
       persistReports()
       return true

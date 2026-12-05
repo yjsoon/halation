@@ -30,6 +30,10 @@ struct SpendingBreakdownGroup: Codable, Identifiable {
 struct IncomeVsSpendingReport: Codable {
   let interval: String
   let periods: [IncomeVsSpendingPeriod]
+  /// True when the server took refunds off spending and out of income, as
+  /// asked. `nil` or false from a server that predates the option, or when it
+  /// was not asked for: its figures are by sign, with refunds in the income.
+  var netRefunds: Bool? = nil
 }
 
 struct IncomeVsSpendingPeriod: Codable, Identifiable {
@@ -44,15 +48,13 @@ struct IncomeVsSpendingPeriod: Codable, Identifiable {
 
 /// This month's spending by day: every category, and separately the quiet
 /// ones the spending breakdown hides by default (`nil` when there are none).
-/// `earned` is the same days filtered to income with no category.
+/// Both are asked for net of refunds.
 struct DailySpending: Codable {
   /// The ISO date of the first day of the month these days belong to. A full
   /// date, since on some calendars two month starts share a Gregorian month.
   let monthStart: String
   let all: IncomeVsSpendingReport
   let quiet: IncomeVsSpendingReport?
-  /// `nil` in a file written before the card showed earned.
-  let earned: IncomeVsSpendingReport?
 }
 
 struct IncomeVsSpendingGroupsReport: Codable {
@@ -116,6 +118,9 @@ struct IncomeVsSpendingSpendingGroup: Codable, Identifiable {
   let amount: Int
   let share: Double
   let transactionCount: Int
+  /// How many of the lines are refunds, which are inflows. `nil` from a
+  /// server that does not net refunds.
+  var refundCount: Int? = nil
 
   private enum CodingKeys: String, CodingKey {
     case categoryID = "categoryId"
@@ -125,6 +130,7 @@ struct IncomeVsSpendingSpendingGroup: Codable, Identifiable {
     case amount
     case share
     case transactionCount
+    case refundCount
   }
 }
 

@@ -487,7 +487,9 @@ struct SpendingBreakdownDetailView: View {
           let rows = hideQuiet ? split.primary : split.primary + split.quiet
           // Net of refunds, same as the Month to Date card, so a category
           // refunded more than it spent stays negative and still counts.
+          // Shares are of the money spent, so they add up to 100%.
           let total = rows.map(\.amount).saturatingSum()
+          let spent = rows.map { max($0.amount, 0) }.saturatingSum()
           let excluded = report.total - total
           let transactionCount = rows.reduce(0) { $0 + $1.transactionCount }
 
@@ -502,7 +504,7 @@ struct SpendingBreakdownDetailView: View {
           } else {
             let maxAmount = max(rows.map { max($0.amount, 0) }.max() ?? 1, 1)
             ForEach(ReflectMaths.groupSections(rows)) { section in
-              groupSection(section, total: total, maxAmount: maxAmount)
+              groupSection(section, spent: spent, maxAmount: maxAmount)
             }
           }
         } else {
@@ -580,7 +582,7 @@ struct SpendingBreakdownDetailView: View {
     .padding(.horizontal, 4)
   }
 
-  private func groupSection(_ section: SpendingGroupSection, total: Int, maxAmount: Int) -> some View {
+  private func groupSection(_ section: SpendingGroupSection, spent: Int, maxAmount: Int) -> some View {
     VStack(alignment: .leading, spacing: 8) {
       MoneyRow { _ in
         Text(section.name)
@@ -594,7 +596,7 @@ struct SpendingBreakdownDetailView: View {
             .foregroundStyle(Theme.textPrimary)
             .rollingNumber(section.amount)
             .moneyFigure(stacks)
-          Text(total > 0 && section.amount > 0 ? shareLabel(Double(section.amount) / Double(total)) : "0%")
+          Text(spent > 0 && section.amount > 0 ? shareLabel(Double(section.amount) / Double(spent)) : "0%")
             .font(.caption)
             .foregroundStyle(.secondary)
             .lineLimit(1)
@@ -613,7 +615,7 @@ struct SpendingBreakdownDetailView: View {
               accountIDs: scope.accountIDs.isEmpty ? nil : scope.accountIDs
             )
           } label: {
-            categoryRow(group, total: total, maxAmount: maxAmount)
+            categoryRow(group, spent: spent, maxAmount: maxAmount)
           }
           .buttonStyle(.cardRow)
           if index < section.rows.count - 1 {
@@ -625,9 +627,9 @@ struct SpendingBreakdownDetailView: View {
     }
   }
 
-  private func categoryRow(_ group: SpendingBreakdownGroup, total: Int, maxAmount: Int) -> some View {
+  private func categoryRow(_ group: SpendingBreakdownGroup, spent: Int, maxAmount: Int) -> some View {
     let amount = group.amount
-    let share = total > 0 && amount > 0 ? Double(amount) / Double(total) : 0
+    let share = spent > 0 && amount > 0 ? Double(amount) / Double(spent) : 0
     let name = Text(group.categoryName)
       .font(.subheadline)
       .foregroundStyle(Theme.textPrimary)
@@ -636,7 +638,8 @@ struct SpendingBreakdownDetailView: View {
       .monospacedDigit()
       .foregroundStyle(Theme.textPrimary)
       .rollingNumber(amount)
-    let meter = ShareMeter(fraction: Double(max(amount, 0)) / Double(max(maxAmount, 1)))
+    // A category refunded more than it spent has no bar, not a stub.
+    let meter = ShareMeter(fraction: Double(amount) / Double(max(maxAmount, 1)), colour: amount > 0 ? Theme.accent : .clear)
       .frame(width: 120, height: 6)
     let shareAndCount = HStack(spacing: 8) {
       Text(amount > 0 ? shareLabel(share) : "0%")
@@ -1365,7 +1368,7 @@ struct IncomeVsSpendingDetailView: View {
 
   private func totalsCard(_ loaded: Loaded, chronological: [IncomeVsSpendingMaths.PeriodRow]) -> some View {
     let income = loaded.report.periods.map(\.income).saturatingSum()
-    let spending = loaded.report.periods.map { abs($0.spending) }.saturatingSum()
+    let spending = loaded.report.periods.map(\.spending).saturatingSum()
     let net = income - spending
     let saved = IncomeVsSpendingMaths.savingsRateLabel(net: net, income: income)
     var stats = [
@@ -1385,8 +1388,8 @@ struct IncomeVsSpendingDetailView: View {
         colour: Theme.signedReportColour(net)
       ),
     ]
-    // Under a category filter "income" is only that category's refunds, so
-    // the ratio says nothing; the filter chips say what the figures cover.
+    // Under a category filter the figures cover only those categories, so
+    // the ratio says nothing; the filter chips say what they cover.
     if loaded.scope.categoryIDs.isEmpty {
       stats.append(ReportStatRow.Stat(
         label: "Savings rate",
@@ -1409,7 +1412,7 @@ struct IncomeVsSpendingDetailView: View {
         ? chronological.map { IncomeVsSpendingMaths.spanLabel(from: $0.from, to: $0.to) }
         : chronological.map { LedgerDate.spokenPeriodLabel($0.period) }
       PairedColumnChart(
-        pairs: chronological.map { (Double($0.income), Double(abs($0.spending))) },
+        pairs: chronological.map { (Double($0.income), Double($0.spending)) },
         labels: labels,
         voice: .money("Income and spending", periodNames: names, currencyFormat: model.currencyFormat),
         height: 120
@@ -1540,7 +1543,8 @@ struct IncomeVsSpendingDetailView: View {
         to: to,
         interval: interval,
         accountIDs: Array(scope.accountIDs),
-        categoryIDs: Array(scope.categoryIDs)
+        categoryIDs: Array(scope.categoryIDs),
+        netRefunds: true
       )
       guard fetchGate.mayCommit(token) else { return }
       withAnimation(Theme.Motion.arrive) {
