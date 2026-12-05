@@ -553,12 +553,21 @@ struct APIClient {
     from: String?,
     to: String?,
     accountIDs: [String] = [],
-    categoryIDs: [String] = []
+    categoryIDs: [String] = [],
+    netRefunds: Bool = false
   ) async throws -> SpendingBreakdownReport {
     try await report(
       path: "/api/reports/spending-breakdown", planID: planID, from: from, to: to,
-      interval: nil, accountIDs: accountIDs, categoryIDs: categoryIDs
+      interval: nil, accountIDs: accountIDs, categoryIDs: categoryIDs,
+      extraQueryItems: Self.netRefundsQuery(netRefunds)
     )
+  }
+
+  /// Asks a report to take refunds (inflows filed under a spending category)
+  /// off spending instead of counting them as income. A server from before
+  /// the option ignores it and answers by sign.
+  private static func netRefundsQuery(_ netRefunds: Bool) -> [URLQueryItem] {
+    netRefunds ? [URLQueryItem(name: "net_refunds", value: "true")] : []
   }
 
   func fetchIncomeVsSpending(
@@ -567,11 +576,13 @@ struct APIClient {
     to: String?,
     interval: ReportInterval,
     accountIDs: [String] = [],
-    categoryIDs: [String] = []
+    categoryIDs: [String] = [],
+    netRefunds: Bool = false
   ) async throws -> IncomeVsSpendingReport {
     try await report(
       path: "/api/reports/income-vs-spending", planID: planID, from: from, to: to,
-      interval: interval.rawValue, accountIDs: accountIDs, categoryIDs: categoryIDs
+      interval: interval.rawValue, accountIDs: accountIDs, categoryIDs: categoryIDs,
+      extraQueryItems: Self.netRefundsQuery(netRefunds)
     )
   }
 
@@ -580,11 +591,13 @@ struct APIClient {
     from: String?,
     to: String?,
     accountIDs: [String] = [],
-    categoryIDs: [String] = []
+    categoryIDs: [String] = [],
+    netRefunds: Bool = false
   ) async throws -> IncomeVsSpendingGroupsReport {
     try await report(
       path: "/api/reports/income-vs-spending-groups", planID: planID, from: from, to: to,
-      interval: nil, accountIDs: accountIDs, categoryIDs: categoryIDs
+      interval: nil, accountIDs: accountIDs, categoryIDs: categoryIDs,
+      extraQueryItems: Self.netRefundsQuery(netRefunds)
     )
   }
 

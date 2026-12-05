@@ -142,6 +142,8 @@ enum RegisterAmountFilter: Hashable {
 
 /// Matches a register row to an Income vs Spending figure: sign, category,
 /// payee, and plain-transfer exclusion. Split parents stay whole rows.
+/// Income limited to a category whitelist counts a split only when the same
+/// live line is the inflow and in one of those categories.
 enum RegisterReportFilter {
   static func include(
     _ transaction: Transaction,
@@ -164,7 +166,7 @@ enum RegisterReportFilter {
     if let amountFilter {
       switch amountFilter {
       case .income:
-        if matchingAmount(transaction, positive: true) == false { return false }
+        if matchesIncome(transaction, categoryIDs: categoryIDs) == false { return false }
       case .spending:
         if matchingAmount(transaction, positive: false) == false { return false }
       }
@@ -200,6 +202,26 @@ enum RegisterReportFilter {
       return transaction.amount > 0 || transaction.subtransactions.contains { !$0.deleted && $0.amount > 0 }
     }
     return transaction.amount < 0 || transaction.subtransactions.contains { !$0.deleted && $0.amount < 0 }
+  }
+
+  /// Income is an inflow. With a category whitelist, a split counts only when
+  /// some live line is an inflow in one of those categories: a refund on one
+  /// line and an income category on another are not income. The line's
+  /// category is its own, or the parent's when the line has none, as the
+  /// report coalesces it. No whitelist keeps the sign check.
+  private static func matchesIncome(_ transaction: Transaction, categoryIDs: Set<String>?) -> Bool {
+    guard let categoryIDs, !categoryIDs.isEmpty else {
+      return matchingAmount(transaction, positive: true)
+    }
+    let live = transaction.subtransactions.filter { !$0.deleted }
+    if live.isEmpty {
+      return transaction.amount > 0
+        && categoryIDs.contains(transaction.categoryID ?? CategoryGroup.uncategorisedCategoryID)
+    }
+    return live.contains { line in
+      let categoryID = line.categoryID ?? transaction.categoryID ?? CategoryGroup.uncategorisedCategoryID
+      return line.amount > 0 && categoryIDs.contains(categoryID)
+    }
   }
 
   private static func isPlainTransfer(categoryID: String?, transferAccountID: String?, transferTransactionID: String?) -> Bool {

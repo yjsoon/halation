@@ -29,6 +29,8 @@ type IncomeVsSpendingGroupsReport = {
     amount: number;
     share: number;
     transaction_count: number;
+    /** How many of the lines are refunds: 0 unless refunds were netted. */
+    refund_count: number;
   }>;
 };
 
@@ -55,6 +57,9 @@ export function assembleIncomeVsSpendingGroups(input: {
 }): IncomeVsSpendingGroupsReport {
   const income = Number(input.income ?? 0);
   const spending = Number(input.spending ?? 0);
+  // Net of refunds a category can be negative. Shares are of the money
+  // spent, so they still add up to one, and that category has none.
+  const spent = input.spendingByCategory.reduce((sum, row) => sum + Math.max(0, Number(row.amount ?? 0)), 0);
 
   const incomeByPayee = input.incomeByPayee.map((row) => {
     const amount = Number(row.amount ?? 0);
@@ -105,8 +110,9 @@ export function assembleIncomeVsSpendingGroups(input: {
       category_group_id: String(row.category_group_id ?? "uncategorised-group"),
       category_group_name: String(row.category_group_name ?? "Uncategorised"),
       amount,
-      share: share(amount, spending),
+      share: amount > 0 ? share(amount, spent) : 0,
       transaction_count: Number(row.transaction_count ?? 0),
+      refund_count: Number(row.refund_count ?? 0),
     };
   }).sort((left, right) => compareAmountThenName(
     { amount: left.amount, name: left.category_name },

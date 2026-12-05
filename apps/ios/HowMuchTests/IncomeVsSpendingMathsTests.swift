@@ -28,6 +28,81 @@ final class IncomeVsSpendingMathsTests: XCTestCase {
     XCTAssertEqual(pace?.today, 10_000)
   }
 
+  /// Earned is the income the server reports once refunds are netted: an
+  /// inflow is then either earned or a refund, never both and never neither.
+  /// Hiding quiet groups applies to spending and leaves earned alone.
+  func testMonthToDateEarnedIsTheIncomeNetOfRefunds() {
+    let now = ISO8601DateFormatter().date(from: "2026-10-03T12:00:00Z")!
+    let days = [
+      period("2026-10-01", income: 5_000_000, spending: 30_000, net: 4_970_000, cumulative: 4_970_000),
+      period("2026-10-03", income: 12_500, spending: 60_000, net: -47_500, cumulative: 4_922_500),
+    ]
+    let quiet = IncomeVsSpendingReport(
+      interval: "day",
+      periods: [period("2026-10-01", income: 5_000_000, spending: 20_000, net: 4_980_000, cumulative: 4_980_000)]
+    )
+    let spending = DailySpending(
+      monthStart: "2026-10-01",
+      all: IncomeVsSpendingReport(interval: "day", periods: days, netRefunds: true),
+      quiet: quiet
+    )
+    let hidingQuiet = MonthToDate(spending, includeQuiet: false, now: now)
+    XCTAssertEqual(hidingQuiet?.total, 70_000)
+    XCTAssertEqual(hidingQuiet?.earned, 5_012_500)
+    XCTAssertEqual(MonthToDate(spending, includeQuiet: true, now: now)?.earned, 5_012_500)
+    // A server from before the option, or reports cached before it, count
+    // refunds as income: show no earned figure, not one with refunds in it.
+    for answered in [false, nil] as [Bool?] {
+      let bySign = DailySpending(
+        monthStart: "2026-10-01",
+        all: IncomeVsSpendingReport(interval: "day", periods: days, netRefunds: answered),
+        quiet: quiet
+      )
+      XCTAssertNil(MonthToDate(bySign, includeQuiet: false, now: now)?.earned)
+    }
+  }
+
+  /// Refunds come out of spent: the overview asks the server to net them, so
+  /// a day with a refund and no spending is negative and lowers the month.
+  /// A refund in a quiet group is hidden with that group's spending.
+  func testMonthToDateKeepsADaysNetRefund() {
+    let now = ISO8601DateFormatter().date(from: "2026-10-03T12:00:00Z")!
+    let spending = DailySpending(
+      monthStart: "2026-10-01",
+      all: IncomeVsSpendingReport(
+        interval: "day",
+        periods: [
+          period("2026-10-01", income: 0, spending: 120_000, net: -120_000, cumulative: -120_000),
+          period("2026-10-02", income: 0, spending: 10_000, net: -10_000, cumulative: -130_000),
+          period("2026-10-03", income: 0, spending: -50_000, net: 50_000, cumulative: -80_000),
+        ]
+      ),
+      quiet: IncomeVsSpendingReport(
+        interval: "day",
+        periods: [period("2026-10-02", income: 0, spending: -5_000, net: 5_000, cumulative: 5_000)]
+      )
+    )
+    let pace = MonthToDate(spending, includeQuiet: false, now: now)
+    XCTAssertEqual(pace?.daily, [120_000, 15_000, -50_000])
+    XCTAssertEqual(pace?.today, -50_000)
+    XCTAssertEqual(pace?.total, 85_000)
+    XCTAssertEqual(MonthToDate(spending, includeQuiet: true, now: now)?.total, 80_000)
+  }
+
+  /// A category refunded more than it spent has a negative amount. It takes
+  /// no part of the share bar, and the other categories still fill it.
+  func testShareBarLeavesOutACategoryRefundedMoreThanItSpent() {
+    func row(_ id: String, _ amount: Int) -> SpendingBreakdownGroup {
+      SpendingBreakdownGroup(
+        categoryID: id, categoryName: id, categoryGroupID: "grp", categoryGroupName: "Everyday",
+        amount: amount, share: 0, transactionCount: 1
+      )
+    }
+    let rows = [row("groceries", 300_000), row("dining", 100_000), row("gifts", -30_000)]
+    XCTAssertEqual(ReflectMaths.shareSegments(rows, limit: 5).map(\.fraction), [0.75, 0.25])
+    XCTAssertEqual(ReflectMaths.shareSegments(rows, limit: 1).map(\.fraction), [0.75, 0.25])
+  }
+
   func testActivityIsMatchedByPeriodPrefix() {
     let periods = [
       period("2025-11", income: 100, spending: 40, net: 60, cumulative: 60),
@@ -307,6 +382,39 @@ final class IncomeVsSpendingMathsTests: XCTestCase {
       genuinelyUncategorised, categoryID: CategoryGroup.uncategorisedCategoryID, amountFilter: .spending,
       excludePlainTransfers: true
     ))
+  }
+
+  /// A payee's income counts lines: an inflow filed under a category the
+  /// report counted as income. A split is listed for such a line, not for an
+  /// inflow on one line and an income category on another.
+  func testRegisterFilterListsIncomeByTheLine() throws {
+    let income: Set<String> = [CategoryGroup.uncategorisedCategoryID, "salary"]
+    let pay = try transaction(id: "pay", amount: 8_000, categoryID: "salary", payeeID: "acme")
+    let cashback = try transaction(id: "cashback", amount: 500, categoryID: nil, payeeID: "acme")
+    let refund = try transaction(id: "refund", amount: 300, categoryID: "groceries", payeeID: "acme")
+    // Pay clawed back under Salary beside a grocery refund: no line is income.
+    let clawback = try transaction(
+      id: "clawback", amount: -700, categoryID: nil, payeeID: "acme",
+      subtransactions: [["id": "a", "amount": -1_000, "categoryId": "salary"], ["id": "b", "amount": 300, "categoryId": "groceries"]]
+    )
+    // The same with a fee that has no category, as its parent has none.
+    let feeAndRefund = try transaction(
+      id: "fee", amount: -200, categoryID: nil, payeeID: "acme",
+      subtransactions: [["id": "a", "amount": -500], ["id": "b", "amount": 300, "categoryId": "groceries"]]
+    )
+    // Pay and a refund on one slip: the pay line takes the parent's category
+    // and is income, so the whole row is listed.
+    let payAndRefund = try transaction(
+      id: "slip", amount: 8_300, categoryID: "salary", payeeID: "acme",
+      subtransactions: [["id": "a", "amount": 8_000], ["id": "b", "amount": 300, "categoryId": "groceries"]]
+    )
+
+    let listed = [pay, cashback, refund, clawback, feeAndRefund, payAndRefund].map {
+      RegisterReportFilter.include(
+        $0, categoryIDs: income, payeeID: "acme", amountFilter: .income, excludePlainTransfers: true
+      )
+    }
+    XCTAssertEqual(listed, [true, true, false, false, false, true])
   }
 
   private func period(_ key: String, income: Int, spending: Int, net: Int, cumulative: Int) -> IncomeVsSpendingPeriod {

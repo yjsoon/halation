@@ -3340,11 +3340,14 @@ final class AppModel {
       let yearStart = LedgerDate.gregorian.date(byAdding: .month, value: -11, to: monthStart) ?? monthStart
       let today = now.isoDateString
 
+      // Insights counts a refund against spending, not as income, so every
+      // spending and income figure here is asked for net of refunds. The
+      // days' income is then what the month-to-date card shows as earned.
       async let spending = client.fetchSpendingBreakdown(
-        planID: planID, from: monthStart.isoDateString, to: today
+        planID: planID, from: monthStart.isoDateString, to: today, netRefunds: true
       )
       async let income = client.fetchIncomeVsSpending(
-        planID: planID, from: yearStart.isoDateString, to: today, interval: .month
+        planID: planID, from: yearStart.isoDateString, to: today, interval: .month, netRefunds: true
       )
       async let worth = client.fetchNetWorth(
         planID: planID, from: yearStart.isoDateString, to: today, interval: .month,
@@ -3352,7 +3355,7 @@ final class AppModel {
       )
       async let age = client.fetchAgeOfMoney(planID: planID, interval: .month)
       async let daily = client.fetchIncomeVsSpending(
-        planID: planID, from: monthStart.isoDateString, to: today, interval: .day
+        planID: planID, from: monthStart.isoDateString, to: today, interval: .day, netRefunds: true
       )
 
       let (spendingReport, incomeReport, worthReport, ageReport, dailyReport) =
@@ -3364,7 +3367,8 @@ final class AppModel {
       var quietReport: IncomeVsSpendingReport?
       if !quietIDs.isEmpty {
         quietReport = try await client.fetchIncomeVsSpending(
-          planID: planID, from: monthStart.isoDateString, to: today, interval: .day, categoryIDs: quietIDs
+          planID: planID, from: monthStart.isoDateString, to: today, interval: .day, categoryIDs: quietIDs,
+          netRefunds: true
         )
       }
       guard generation == reportsGeneration,

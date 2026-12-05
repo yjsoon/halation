@@ -87,7 +87,8 @@ struct IncomeSpendingBars: View {
     VStack(alignment: .leading, spacing: spacing) {
       ShareMeter(fraction: Double(income) / Double(max(scale, 1)), colour: income == 0 ? .clear : Theme.inflow)
         .frame(height: height)
-      ShareMeter(fraction: Double(abs(spending)) / Double(max(scale, 1)), colour: spending == 0 ? .clear : Theme.outflow)
+      // Net of refunds, spending can be below zero: no bar then.
+      ShareMeter(fraction: Double(spending) / Double(max(scale, 1)), colour: spending <= 0 ? .clear : Theme.outflow)
         .frame(height: height)
     }
     .accessibilityHidden(true)
@@ -103,6 +104,7 @@ struct IncomeVsSpendingInfoSheet: View {
     NavigationStack {
       List {
         rule("arrow.down.left.arrow.up.right", "Income is money in, spending is money out, counted per transaction line.")
+        rule("arrow.uturn.backward", "Money in with a category is a refund: it comes off spending and is not income. Categories in an Income group are the exception.")
         rule("arrow.left.arrow.right", "Transfers between your own accounts are left out, unless the transfer carries a category.")
         rule("percent", "Savings rate is net as a share of income.")
       }
@@ -169,9 +171,9 @@ struct IncomeVsSpendingPeriodRow: View {
     let today = Date.now.isoDateString
     let title = IncomeVsSpendingMaths.periodTitle(row, interval: interval, today: today)
     let incomeText = MoneyCodec.displayString(for: row.income, currencyFormat: currencyFormat)
-    let spendingText = MoneyCodec.displayString(for: abs(row.spending), currencyFormat: currencyFormat)
+    let spendingText = MoneyCodec.displayString(for: row.spending, currencyFormat: currencyFormat)
     let netText = MoneyCodec.signedDisplayString(for: row.net, currencyFormat: currencyFormat)
-    // Under a category filter "income" is only that category's refunds, so
+    // Under a category filter the figures cover only those categories, so
     // the ratio says nothing.
     let savings = scope.categoryIDs.isEmpty
       ? IncomeVsSpendingMaths.savingsPhrase(net: row.net, income: row.income)
@@ -266,7 +268,8 @@ struct IncomeVsSpendingPeriodRow: View {
     // a zero draws no stub. The amount never truncates: beside the meter it
     // takes its full width and the net column gives way; in the stacked
     // layout it sits above a meter that spans the row.
-    let meter = ShareMeter(fraction: Double(abs(amount)) / Double(max(barScale, 1)), colour: amount == 0 ? .clear : colour)
+    // Net of refunds, spending can be below zero: no bar then.
+    let meter = ShareMeter(fraction: Double(amount) / Double(max(barScale, 1)), colour: amount <= 0 ? .clear : colour)
     let label = Text(text)
       .font(.caption)
       .monospacedDigit()
@@ -431,7 +434,7 @@ struct IncomeVsSpendingPeriodDetailView: View {
       ),
       ReportStatRow.Stat(
         label: "Spending",
-        value: MoneyCodec.displayString(for: abs(selected.spending), currencyFormat: model.currencyFormat),
+        value: MoneyCodec.displayString(for: selected.spending, currencyFormat: model.currencyFormat),
         colour: selected.spending == 0 ? .secondary : Theme.outflow
       ),
       ReportStatRow.Stat(
@@ -452,7 +455,7 @@ struct IncomeVsSpendingPeriodDetailView: View {
       IncomeSpendingBars(
         income: selected.income,
         spending: selected.spending,
-        scale: max(selected.income, abs(selected.spending)),
+        scale: max(selected.income, selected.spending),
         height: 8
       )
       if let filter {
@@ -486,7 +489,9 @@ struct IncomeVsSpendingPeriodDetailView: View {
         VStack(spacing: 0) {
           ForEach(Array(groups.spendingByCategory.enumerated()), id: \.element.id) { index, group in
             NavigationLink {
-              registerLink(categoryID: group.categoryID, amountFilter: .spending)
+              // A refund is an inflow, so a category with refunds lists
+              // its lines of either sign; every inflow in it is a refund.
+              registerLink(categoryID: group.categoryID, amountFilter: (group.refundCount ?? 0) > 0 ? nil : .spending)
             } label: {
               spendingRow(group, index: index)
             }
@@ -520,7 +525,13 @@ struct IncomeVsSpendingPeriodDetailView: View {
         VStack(spacing: 0) {
           ForEach(Array(groups.incomeByPayee.enumerated()), id: \.element.id) { index, group in
             NavigationLink {
-              registerLink(payee: group, amountFilter: .income)
+              // A payee's refunds are inflows too. Whether an inflow is
+              // income goes by its category, so the list keeps to the
+              // categories the report counted as income.
+              registerLink(
+                payee: group, amountFilter: .income,
+                incomeCategoryIDs: Set(groups.incomeByCategory.map(\.categoryID))
+              )
             } label: {
               incomeRow(group, index: index)
             }
@@ -625,8 +636,10 @@ struct IncomeVsSpendingPeriodDetailView: View {
   }
 
   private func spendingSegments(_ groups: [IncomeVsSpendingSpendingGroup]) -> [(colour: Color, fraction: Double)] {
-    var segments: [(colour: Color, fraction: Double)] = groups.prefix(Self.colouredSegments).enumerated().map { index, group in
-      (spendingSwatch(group, index: index), group.share)
+    // A category with no share, refunded as much as it spent or more, keeps
+    // its swatch and gets no segment: the bar would draw it a sliver.
+    var segments: [(colour: Color, fraction: Double)] = groups.prefix(Self.colouredSegments).enumerated().compactMap { index, group in
+      group.share > 0 ? (spendingSwatch(group, index: index), group.share) : nil
     }
     let remainder = groups.dropFirst(Self.colouredSegments).reduce(0.0) { $0 + $1.share }
     if remainder > 0 {
@@ -647,13 +660,19 @@ struct IncomeVsSpendingPeriodDetailView: View {
   }
 
   @ViewBuilder
-  private func registerLink(categoryID: String? = nil, payee: IncomeVsSpendingPayeeGroup? = nil, amountFilter: RegisterAmountFilter) -> some View {
+  private func registerLink(
+    categoryID: String? = nil,
+    payee: IncomeVsSpendingPayeeGroup? = nil,
+    amountFilter: RegisterAmountFilter?,
+    incomeCategoryIDs: Set<String>? = nil
+  ) -> some View {
     if let selected = selectedRow {
       let dateRange = IncomeVsSpendingMaths.drillDownRange(selected)
       RegisterView(
         scope: .all,
         categoryID: categoryID,
-        categoryIDs: scope.categoryIDs.isEmpty ? nil : scope.categoryIDs,
+        // The report is already inside the scope, so its income categories are too.
+        categoryIDs: incomeCategoryIDs ?? (scope.categoryIDs.isEmpty ? nil : scope.categoryIDs),
         payeeID: payee?.payeeID,
         payeeName: payee?.payeeName,
         missingPayee: payee.map { $0.payeeID == nil && $0.payeeName == "No payee" } ?? false,
@@ -707,7 +726,8 @@ struct IncomeVsSpendingPeriodDetailView: View {
         from: window.lowerBound,
         to: window.upperBound,
         accountIDs: Array(scope.accountIDs),
-        categoryIDs: Array(scope.categoryIDs)
+        categoryIDs: Array(scope.categoryIDs),
+        netRefunds: true
       )
       guard fetchGate.mayCommit(token) else { return }
       withAnimation(Theme.Motion.arrive) {

@@ -1118,6 +1118,7 @@ function reportFilters(url: URL) {
     payeeIds: splitParam(url.searchParams.get("payee_ids")),
     includeTransfers: url.searchParams.get("include_transfers") === "true",
     includeClosedAccounts: url.searchParams.get("include_closed_accounts") === "true",
+    netRefunds: url.searchParams.get("net_refunds") === "true",
     interval: (url.searchParams.get("interval") as any) ?? "month",
     topPayeesLimit: parseNumber(url.searchParams.get("top_payees_limit")),
     groupBy: parseRewardGroupBy(url.searchParams.get("group")),
