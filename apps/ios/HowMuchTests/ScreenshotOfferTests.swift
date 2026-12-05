@@ -339,16 +339,12 @@ final class ScreenshotOfferTests: XCTestCase {
 
   func testRenderedClipboardSettingsAndDismissedToast() async throws {
     let harness = SnapshotHarness.make()
-    var draft = APISettings()
-    draft.baseURLString = ""
-    let settings = SettingsView(settings: draft, screenshots: controller) { _ in }
+    // The toggle sits in Settings' Assistant section, which the sign-in form
+    // does not show, so render the on-device ledger's Settings.
+    let settings = SettingsView(settings: .local(in: defaults), screenshots: controller) { _ in }
       .environment(harness.model)
     let settingsSurface = try XCTUnwrap(SnapshotSurface(root: settings, size: CGSize(width: 390, height: 844)))
     defer { settingsSurface.detach() }
-    _ = await settingsSurface.captureUntilOCR(contains: ["Connection"])
-    if let scroll = settingsSurface.firstDescendant(UIScrollView.self) {
-      scroll.setContentOffset(CGPoint(x: 0, y: max(0, scroll.contentSize.height - scroll.bounds.height + scroll.adjustedContentInset.bottom)), animated: false)
-    }
     let rendered = await settingsSurface.captureUntilOCR(contains: ["Offer clipboard images", "photos library"])
     XCTAssertTrue(rendered.text.contains("offer clipboard images"), rendered.text)
     XCTAssertTrue(rendered.text.contains("photos library"), rendered.text)

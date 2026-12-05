@@ -142,6 +142,31 @@ struct APIClient {
     )
   }
 
+  /// Personal API tokens are managed with the signed-in session. Call these
+  /// only when `AuthStatusPayload.nativePersonalTokens` is true: an older
+  /// server answers 401, which signs every surface out.
+  func fetchPersonalAPITokens() async throws -> [PersonalAPIToken] {
+    let response: APIEnvelope<PersonalAPITokensPayload> = try await request(path: "/api/auth/personal-tokens")
+    return response.data.tokens
+  }
+
+  func createPersonalAPIToken(name: String) async throws -> CreatedPersonalAPIToken {
+    let response: APIEnvelope<CreatedPersonalAPIToken> = try await request(
+      path: "/api/auth/personal-tokens",
+      method: "POST",
+      body: PersonalAPITokenCreateRequest(name: name)
+    )
+    return response.data
+  }
+
+  func revokePersonalAPIToken(id: String) async throws -> PersonalAPIToken {
+    let response: APIEnvelope<PersonalAPITokenPayload> = try await request(
+      path: "/api/auth/personal-tokens/\(id)",
+      method: "DELETE"
+    )
+    return response.data.token
+  }
+
   func fetchReferenceData(planID: String) async throws -> ReferenceData {
     async let planSettings = fetchPlanSettings(planID: planID)
     async let accounts = fetchAccounts(planID: planID)
@@ -1223,6 +1248,18 @@ private struct LoginRequest: Encodable {
 }
 
 private struct EmptyRequest: Encodable {}
+
+private struct PersonalAPITokenCreateRequest: Encodable {
+  let name: String
+}
+
+private struct PersonalAPITokensPayload: Decodable {
+  let tokens: [PersonalAPIToken]
+}
+
+private struct PersonalAPITokenPayload: Decodable {
+  let token: PersonalAPIToken
+}
 
 /// A response whose payload the caller does not read.
 private struct IgnoredPayload: Decodable {}

@@ -198,6 +198,10 @@ struct SettingsView: View {
   /// Whether the server checked by `checkSetupStatus` sends new transactions
   /// to TypeSafe for a category. False until that server says so.
   @State private var categoriserEnabled = false
+  /// Whether that server lets this app's session manage personal API tokens.
+  /// False until it says so: an older server refuses the request with a 401,
+  /// which would sign the app out.
+  @State private var supportsAPITokens = false
   @AppStorage(RegisterCollectionList.switchKey) private var usesUIKitRegister = RegisterCollectionList.isOnByDefault
   @State private var planState: PlanState = .idle
   @State private var planRequestID = UUID()
@@ -306,6 +310,7 @@ struct SettingsView: View {
     .onChange(of: draft.baseURLString) {
       setupState = .idle
       categoriserEnabled = false
+      supportsAPITokens = false
       testResult = nil
       planState = .idle
       planRequestID = UUID()
@@ -337,6 +342,41 @@ struct SettingsView: View {
 
   // MARK: Shared sections
 
+  /// What the signed-in server offers beyond the ledger: tokens for scripts
+  /// and other apps, and its automatic categories. Absent in local mode and
+  /// on a server that reports neither.
+  @ViewBuilder
+  private var serverSection: some View {
+    if supportsAPITokens || categoriserEnabled {
+      Section {
+        if supportsAPITokens {
+          NavigationLink {
+            APITokensView(settings: saved)
+          } label: {
+            Label("API tokens", systemImage: "key")
+          }
+          .accessibilityIdentifier("settings-api-tokens")
+        }
+        if categoriserEnabled {
+          NavigationLink {
+            CategoriserDetailView()
+          } label: {
+            LabeledContent {
+              Text("TypeSafe")
+            } label: {
+              Label("Automatic categories", systemImage: "wand.and.stars")
+            }
+          }
+          .accessibilityIdentifier("settings-automatic-categories")
+        }
+      } header: {
+        Text("Server")
+      }
+    }
+  }
+
+  /// The assistant and what feeds it: its AI provider, what it has learned,
+  /// and whether it offers images from the clipboard.
   private var assistantSection: some View {
     Section {
       NavigationLink {
@@ -354,22 +394,6 @@ struct SettingsView: View {
       } label: {
         Label("Skill & Memory", systemImage: "text.book.closed")
       }
-    } header: {
-      Text("Assistant")
-    }
-  }
-
-  private static let clipboardImagesFooter = "Checks your clipboard only, never your Photos library."
-
-  @ViewBuilder
-  private var categoriserSection: some View {
-    if categoriserEnabled {
-      CategoriserNoticeSection()
-    }
-  }
-
-  private var captureSection: some View {
-    Section {
       Toggle(isOn: Binding(
         get: { screenshots.isEnabled },
         set: { next in
@@ -382,9 +406,18 @@ struct SettingsView: View {
       .tint(Theme.accent)
       .accessibilityIdentifier("offer-clipboard-images")
     } header: {
-      Text("Capture")
+      Text("Assistant")
     } footer: {
-      Text(Self.clipboardImagesFooter)
+      Text("Offering clipboard images checks your clipboard only, never your Photos library.")
+    }
+  }
+
+  /// The Connection form names a server before signing in to it, so the
+  /// notice sits under the address there.
+  @ViewBuilder
+  private var categoriserSection: some View {
+    if categoriserEnabled {
+      CategoriserNoticeSection()
     }
   }
 
@@ -437,11 +470,10 @@ struct SettingsView: View {
         Text("Storage")
       }
       assistantSection
-      captureSection
-      privacySection
-      registerSection
       RemindersSettingsSection()
+      privacySection
       DataSection()
+      registerSection
     }
     .navigationTitle("Settings")
     .navigationBarTitleDisplayMode(.inline)
@@ -497,16 +529,15 @@ struct SettingsView: View {
       } footer: {
         planFooter
       }
-      categoriserSection
+      serverSection
       assistantSection
-      captureSection
-      privacySection
-      registerSection
       RemindersSettingsSection()
+      privacySection
       DataSection(isSelectionSaved: exportSelectionSaved)
       if let localArchive {
         LocalArchiveSection(archive: localArchive)
       }
+      registerSection
       Section {
         Button("Sign out", role: .destructive) {
           isConfirmingSignOut = true
@@ -644,11 +675,8 @@ struct SettingsView: View {
         planSection
       }
 
-      if !isEditingConnection {
-        if let localArchive {
-          LocalArchiveSection(archive: localArchive)
-        }
-        captureSection
+      if !isEditingConnection, let localArchive {
+        LocalArchiveSection(archive: localArchive)
       }
     }
     .navigationTitle("Connection")
@@ -936,10 +964,12 @@ struct SettingsView: View {
     guard draft.isConfigured else {
       setupState = .idle
       categoriserEnabled = false
+      supportsAPITokens = false
       return
     }
     setupState = .checking
     categoriserEnabled = false
+    supportsAPITokens = false
     let checkedBaseURL = draft.trimmedBaseURL
     var statusSettings = draft
     statusSettings.sessionToken = ""
@@ -952,6 +982,7 @@ struct SettingsView: View {
         }
         setupState = status.setupRequired ? .required : .ready
         categoriserEnabled = status.categoriserEnabled == true
+        supportsAPITokens = status.nativePersonalTokens == true
       } catch {
         guard draft.trimmedBaseURL == checkedBaseURL else {
           return

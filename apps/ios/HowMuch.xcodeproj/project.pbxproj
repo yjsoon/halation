@@ -165,6 +165,7 @@
 		D50000000000000000000002 /* IntakeSkill.swift in Sources */ = {isa = PBXBuildFile; fileRef = D50000000000000000000001 /* IntakeSkill.swift */; };
 		D50000000000000000000004 /* RememberThisSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = D50000000000000000000003 /* RememberThisSheet.swift */; };
 		D50000000000000000000006 /* SkillAndMemoryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D50000000000000000000005 /* SkillAndMemoryView.swift */; };
+		D70000000000000000000002 /* APITokensView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D70000000000000000000001 /* APITokensView.swift */; };
 		D50000000000000000000008 /* SkillFileEditorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D50000000000000000000007 /* SkillFileEditorView.swift */; };
 		D5000000000000000000000A /* IntakeSkillTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D50000000000000000000009 /* IntakeSkillTests.swift */; };
 		D20000000000000000000012 /* PayeeNamesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D20000000000000000000011 /* PayeeNamesTests.swift */; };
@@ -354,6 +355,7 @@
 		D50000000000000000000001 /* IntakeSkill.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IntakeSkill.swift; sourceTree = "<group>"; };
 		D50000000000000000000003 /* RememberThisSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RememberThisSheet.swift; sourceTree = "<group>"; };
 		D50000000000000000000005 /* SkillAndMemoryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SkillAndMemoryView.swift; sourceTree = "<group>"; };
+		D70000000000000000000001 /* APITokensView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = APITokensView.swift; sourceTree = "<group>"; };
 		D50000000000000000000007 /* SkillFileEditorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SkillFileEditorView.swift; sourceTree = "<group>"; };
 		D50000000000000000000009 /* IntakeSkillTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IntakeSkillTests.swift; sourceTree = "<group>"; };
 		D20000000000000000000011 /* PayeeNamesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PayeeNamesTests.swift; sourceTree = "<group>"; };
@@ -550,6 +552,7 @@
 				D30000000000000000000001 /* IntakeReviewView.swift */,
 				D50000000000000000000003 /* RememberThisSheet.swift */,
 				D50000000000000000000005 /* SkillAndMemoryView.swift */,
+				D70000000000000000000001 /* APITokensView.swift */,
 				D50000000000000000000007 /* SkillFileEditorView.swift */,
 				D30000000000000000000003 /* IntakeProposalRow.swift */,
 				D30000000000000000000005 /* IntakeDocumentViewer.swift */,
@@ -989,6 +992,7 @@
 				D30000000000000000000002 /* IntakeReviewView.swift in Sources */,
 				D50000000000000000000004 /* RememberThisSheet.swift in Sources */,
 				D50000000000000000000006 /* SkillAndMemoryView.swift in Sources */,
+				D70000000000000000000002 /* APITokensView.swift in Sources */,
 				D50000000000000000000008 /* SkillFileEditorView.swift in Sources */,
 				D30000000000000000000004 /* IntakeProposalRow.swift in Sources */,
 				D30000000000000000000006 /* IntakeDocumentViewer.swift in Sources */,
