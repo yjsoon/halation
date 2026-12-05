@@ -583,7 +583,10 @@ struct SpendingBreakdownDetailView: View {
   }
 
   private func groupSection(_ section: SpendingGroupSection, spent: Int, maxAmount: Int) -> some View {
-    VStack(alignment: .leading, spacing: 8) {
+    // The header amount is the net. Its share is of the money spent, the
+    // group's positive categories only, so the headers add up with the rows.
+    let groupSpent = section.rows.map { max($0.amount, 0) }.saturatingSum()
+    return VStack(alignment: .leading, spacing: 8) {
       MoneyRow { _ in
         Text(section.name)
           .font(.subheadline.weight(.semibold))
@@ -596,7 +599,7 @@ struct SpendingBreakdownDetailView: View {
             .foregroundStyle(Theme.textPrimary)
             .rollingNumber(section.amount)
             .moneyFigure(stacks)
-          Text(spent > 0 && section.amount > 0 ? shareLabel(Double(section.amount) / Double(spent)) : "0%")
+          Text(spent > 0 && groupSpent > 0 ? shareLabel(Double(groupSpent) / Double(spent)) : "0%")
             .font(.caption)
             .foregroundStyle(.secondary)
             .lineLimit(1)

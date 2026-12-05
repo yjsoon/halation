@@ -142,6 +142,8 @@ enum RegisterAmountFilter: Hashable {
 
 /// Matches a register row to an Income vs Spending figure: sign, category,
 /// payee, and plain-transfer exclusion. Split parents stay whole rows.
+/// `refundCategoryIDs`, when set, takes inflows filed under those categories
+/// out of income: they are refunds, and a net-of-refunds figure left them out.
 enum RegisterReportFilter {
   static func include(
     _ transaction: Transaction,
@@ -153,6 +155,7 @@ enum RegisterReportFilter {
     dateRange: ClosedRange<String>? = nil,
     accountIDs: Set<String>? = nil,
     amountFilter: RegisterAmountFilter? = nil,
+    refundCategoryIDs: Set<String>? = nil,
     excludePlainTransfers: Bool = false
   ) -> Bool {
     if let accountIDs, !accountIDs.isEmpty, !accountIDs.contains(transaction.accountID) {
@@ -164,7 +167,7 @@ enum RegisterReportFilter {
     if let amountFilter {
       switch amountFilter {
       case .income:
-        if matchingAmount(transaction, positive: true) == false { return false }
+        if matchesIncome(transaction, refundCategoryIDs: refundCategoryIDs) == false { return false }
       case .spending:
         if matchingAmount(transaction, positive: false) == false { return false }
       }
@@ -200,6 +203,28 @@ enum RegisterReportFilter {
       return transaction.amount > 0 || transaction.subtransactions.contains { !$0.deleted && $0.amount > 0 }
     }
     return transaction.amount < 0 || transaction.subtransactions.contains { !$0.deleted && $0.amount < 0 }
+  }
+
+  /// Income is an inflow. With `refundCategoryIDs`, an inflow whose category
+  /// is in that set is a refund and does not count; a split still counts when
+  /// any live line is income. The line's category is its own, or the parent's
+  /// when the line has none, as the report coalesces it. Nil keeps the sign check.
+  private static func matchesIncome(_ transaction: Transaction, refundCategoryIDs: Set<String>?) -> Bool {
+    guard let refundCategoryIDs else {
+      return matchingAmount(transaction, positive: true)
+    }
+    let live = transaction.subtransactions.filter { !$0.deleted }
+    if live.isEmpty {
+      return transaction.amount > 0 && !isRefund(transaction.categoryID, refundCategoryIDs)
+    }
+    return live.contains { line in
+      line.amount > 0 && !isRefund(line.categoryID ?? transaction.categoryID, refundCategoryIDs)
+    }
+  }
+
+  private static func isRefund(_ categoryID: String?, _ refundCategoryIDs: Set<String>) -> Bool {
+    guard let categoryID, !categoryID.isEmpty else { return false }
+    return refundCategoryIDs.contains(categoryID)
   }
 
   private static func isPlainTransfer(categoryID: String?, transferAccountID: String?, transferTransactionID: String?) -> Bool {
@@ -270,6 +295,9 @@ struct RegisterView: View {
   var dateRange: ClosedRange<String>?
   var accountIDs: Set<String>?
   var amountFilter: RegisterAmountFilter?
+  /// Spending categories. An inflow filed under one is a refund, not income.
+  /// Nil leaves income as a sign check.
+  var refundCategoryIDs: Set<String>?
   var excludePlainTransfers = false
   /// A caller's own screen title, for a drill-down the filters cannot name
   /// (a single day from a report).
@@ -330,6 +358,7 @@ struct RegisterView: View {
     dateRange: ClosedRange<String>? = nil,
     accountIDs: Set<String>? = nil,
     amountFilter: RegisterAmountFilter? = nil,
+    refundCategoryIDs: Set<String>? = nil,
     excludePlainTransfers: Bool = false,
     title: String? = nil
   ) {
@@ -342,6 +371,7 @@ struct RegisterView: View {
     self.dateRange = dateRange
     self.accountIDs = accountIDs
     self.amountFilter = amountFilter
+    self.refundCategoryIDs = refundCategoryIDs
     self.excludePlainTransfers = excludePlainTransfers
     titleOverride = title
   }
@@ -2161,6 +2191,7 @@ struct RegisterView: View {
         dateRange: dateRange,
         accountIDs: accountIDs,
         amountFilter: amountFilter,
+        refundCategoryIDs: refundCategoryIDs,
         excludePlainTransfers: excludePlainTransfers
       )
     }

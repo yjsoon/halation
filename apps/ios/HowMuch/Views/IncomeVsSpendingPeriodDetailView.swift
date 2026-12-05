@@ -523,9 +523,12 @@ struct IncomeVsSpendingPeriodDetailView: View {
         }
         StackedShareBar(segments: incomeSegments(groups.incomeByPayee))
         VStack(spacing: 0) {
+          let refundCategoryIDs = Self.refundCategoryIDs(in: model.categoryGroups)
           ForEach(Array(groups.incomeByPayee.enumerated()), id: \.element.id) { index, group in
             NavigationLink {
-              registerLink(payee: group, amountFilter: .income)
+              // This row's income leaves refunds out. A sign check would
+              // still list a return filed under a spending category.
+              registerLink(payee: group, amountFilter: .income, refundCategoryIDs: refundCategoryIDs)
             } label: {
               incomeRow(group, index: index)
             }
@@ -653,8 +656,31 @@ struct IncomeVsSpendingPeriodDetailView: View {
     return segments
   }
 
+  /// Categories that make an inflow a refund. Uncategorised income, a category
+  /// named "Inflow: ...", and anything in a group named "Income" stay income,
+  /// the same rule the report uses when refunds are netted.
+  private static func refundCategoryIDs(in groups: [CategoryGroup]) -> Set<String> {
+    var ids: Set<String> = []
+    for group in groups {
+      if group.name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "income" {
+        continue
+      }
+      for category in group.categories {
+        let name = category.name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if name.hasPrefix("inflow:") { continue }
+        ids.insert(category.id)
+      }
+    }
+    return ids
+  }
+
   @ViewBuilder
-  private func registerLink(categoryID: String? = nil, payee: IncomeVsSpendingPayeeGroup? = nil, amountFilter: RegisterAmountFilter?) -> some View {
+  private func registerLink(
+    categoryID: String? = nil,
+    payee: IncomeVsSpendingPayeeGroup? = nil,
+    amountFilter: RegisterAmountFilter?,
+    refundCategoryIDs: Set<String>? = nil
+  ) -> some View {
     if let selected = selectedRow {
       let dateRange = IncomeVsSpendingMaths.drillDownRange(selected)
       RegisterView(
@@ -667,6 +693,7 @@ struct IncomeVsSpendingPeriodDetailView: View {
         dateRange: dateRange,
         accountIDs: scope.accountIDs.isEmpty ? nil : scope.accountIDs,
         amountFilter: amountFilter,
+        refundCategoryIDs: refundCategoryIDs,
         excludePlainTransfers: true
       )
     }
