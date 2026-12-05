@@ -25,9 +25,11 @@ The first owner is created once with `POST /api/auth/setup` from the server's ow
 
 Signed-in browser users manage long-lived personal credentials at `GET`/`POST /api/auth/personal-tokens` and `DELETE /api/auth/personal-tokens/{id}`. Creation returns the `hm_pat_…` bearer value once; Halation stores only its SHA-256 fingerprint. Personal tokens inherit the user's current plan memberships, remain valid until revoked, and cannot create or manage other tokens. Management requires the secure browser session and same-origin checks; the global integration token and native bearer sessions are not accepted.
 
-`GET /api/auth/status` reports `setup_required` (no owner exists yet) and `bootstrap_required` (setup needs the `HOWMUCH_API_TOKEN` bearer). It returns `user` (`{ id, username }`, or `null` when signed out) and `session_expires_at` (unix seconds for a session, otherwise `null`). It also returns `roles` (plan id to `owner`, `editor` or `viewer`) when the caller holds a user session. Clients use it to show owner-only controls; the server enforces the role on every write regardless, apart from the account preferences route above.
+`GET /api/auth/status` reports `setup_required` (no owner exists yet) and `bootstrap_required` (setup needs the `HOWMUCH_API_TOKEN` bearer). It returns `user` (`{ id, username }`, or `null` when signed out or when the caller is the static API token) and `session_expires_at` (unix seconds for a session, otherwise `null`). It also returns `roles` (plan id to `owner`, `editor` or `viewer`) when the caller holds a user session. Clients use it to show owner-only controls; the server enforces the role on every write regardless, apart from the account preferences route above.
 
 It also returns `categoriser_enabled`: `true` when the server has a `TYPESAFE_API_KEY`, so new transactions are sent to TypeSafe for a category (see [Automatic categorisation on create](#category-suggestions-jev)). It needs no session; the iOS app reads it when signing in, before switching to the server. Servers older than this field omit it, so clients treat a missing value as unknown, not as `false`.
+
+`POST /api/auth/logout` revokes the calling session, clears the session cookie and returns `{ "data": { "ok": true } }`. It accepts the browser cookie, which must pass the same-origin check (`403 forbidden` otherwise), or a native bearer session. The static API token and personal tokens get `401 not_authorized`.
 
 ### Changing your password
 
@@ -82,6 +84,12 @@ The static API token returns `{ "data": { "user": { "id": "local-user" } } }`, w
 
 Returns `plans` for `/plans` and `budgets` for `/budgets`, with the same records.
 
+`GET /v1/plans/{plan_id}`
+
+`GET /v1/budgets/{budget_id}`
+
+Returns `plan` (`budget` under the alias) with `id`, `name`, `last_modified_on`, `first_month`, `last_month`, `date_format`, `currency_format` and `server_knowledge`.
+
 ### Settings
 
 `GET /v1/plans/{plan_id}/settings`
@@ -89,6 +97,33 @@ Returns `plans` for `/plans` and `budgets` for `/budgets`, with the same records
 Returns `settings` with `date_format`, `currency_format`, `time_zone` (an IANA name, or `null` to use the server's) and `display.flag_names` (custom flag names).
 
 Plan owners change the formats with `PATCH /api/plans/{plan_id}/settings`; see [Changing plan formats](#changing-plan-formats) under Native Endpoints.
+
+### Account preferences (Halation extension)
+
+`GET /v1/plans/{plan_id}/account_preferences`
+
+`PUT /v1/plans/{plan_id}/account_preferences`
+
+Each user's own way of organising the account list in a plan. Any member may read and write their own, viewers included; the static API token gets `403 forbidden`.
+
+`GET` returns `account_preferences` (`null` when none are saved) and `account_preferences_revision` (0 when none are saved).
+
+`PUT` body:
+
+```json
+{
+  "account_preferences": {
+    "favourite_account_ids": [],
+    "account_order": [],
+    "account_order_by_group": {},
+    "account_group_sorts": {},
+    "custom_account_groups": []
+  },
+  "expected_revision": 0
+}
+```
+
+All five fields are required. `account_order_by_group` maps a group id to an ordered list of account ids, and `account_group_sorts` maps a group id to `manual`, `alphabetical` or `mostUsedLast30Days`. A group id is `favourites`, `cash`, `credit`, `tracking`, `closed` or the id of a custom group. Each custom group is `{ id, name, account_ids }` and may not reuse a built-in id or name. `expected_revision` is the revision last read (0 for the first save). The response is the saved `account_preferences` with `account_preferences_revision` raised by one; a stale `expected_revision` returns `409 account_preferences_conflict` and changes nothing.
 
 ### Accounts
 
@@ -136,8 +171,11 @@ no scheduled transaction using it. Otherwise it answers `409 conflict` and
 the account stays; close it instead. A delete also removes the account's
 `Transfer : …` payee, its card payment terms and its rewards card.
 
-The server generates an id when none is supplied and treats `balance` as the opening
-balance. Every account also owns a `Transfer : <name>` payee (created on demand
+Without an `id` the server generates one and treats `balance` as the opening
+balance. With a client-chosen `id`, `balance` is not an opening balance and is
+lost at the account's first transaction, so send `opening_balance` instead. A
+`POST` whose `id` already exists in the plan returns `201` and overwrites that
+account. Every account also owns a `Transfer : <name>` payee (created on demand
 and backfilled by migration), exposed through `transfer_payee_id`. Account
 records include `icon` alongside `name`.
 
@@ -234,6 +272,10 @@ Create body:
 }
 ```
 
+Returns `201` with `payee` and `server_knowledge`. A name that matches an
+existing payee, ignoring case, returns that payee, still with `201`, and
+creates nothing.
+
 #### Payee defaults (Halation extension)
 
 `GET /v1/plans/{plan_id}/payee_defaults?payee_name={name}&account_id={account_id}`
@@ -304,7 +346,7 @@ Clients should send an `Idempotency-Key` on every schedule mutation. It must con
 
 Enter one occurrence immediately with `POST /v1/plans/{plan_id}/scheduled_transactions/{scheduled_transaction_id}/materialize`. The request requires an `Idempotency-Key` and body `{ "occurrence_date": "2026-08-24", "date": "2026-08-20" }`. Only an owner or the default-plan API token may call it; editors get `403 forbidden`. `occurrence_date` must be the current `date_next`; `date` is the register date and may be the client's local today for YNAB-style Enter Now. Response data contains `transaction`, the advanced `scheduled_transaction`, `occurrence_date`, `entered_date`, `completed`, `replayed`, and `server_knowledge`. A one-off (`never`) schedule returns its deleted tombstone and `completed: true`.
 
-An owner or the default-plan API token can explicitly catch up all due schedules with `POST /v1/plans/{plan_id}/scheduled_transactions/materialize`. It requires an `Idempotency-Key` and body `{ "through_date": "2026-08-24" }`; an optional `maximum` (integer 1 to 5000, default 5000) lowers the number of occurrences entered. Response data contains `through_date`, `occurrences`, `skipped_closed_schedule_ids`, and `server_knowledge`. The action preflights the complete batch, enters every missed recurrence, leaves schedules in closed accounts untouched, and has a 5,000-occurrence safety limit.
+An owner or the default-plan API token can explicitly catch up all due schedules with `POST /v1/plans/{plan_id}/scheduled_transactions/materialize`. It requires an `Idempotency-Key` and body `{ "through_date": "2026-08-24" }`; an optional `maximum` (integer 1 to 5000, default 5000) lowers the safety limit. It does not cap what is entered: a request with more due occurrences than the limit returns `400 bad_request` and enters nothing, and one with exactly that many is refused too when the plan has further schedules to check. Response data contains `through_date`, `occurrences`, `skipped_closed_schedule_ids`, and `server_knowledge`. The action preflights the complete batch, enters every missed recurrence, leaves schedules in closed accounts untouched, and has a 5,000-occurrence safety limit.
 
 Materialised transactions use deterministic occurrence IDs and immutable receipts, so retries do not duplicate register rows. They are unapproved and uncleared except in cash accounts, where they are cleared. Parent and split transfers create paired ledger legs; each leg's cleared state follows its own account type. Month recurrences retain the original day anchor, including returning to the 31st after a shorter month; twice-monthly schedules use the chosen day and a second date exactly 15 days later. Schedule advancement uses a compare-and-set snapshot and never overwrites a concurrent user edit.
 
@@ -510,6 +552,9 @@ Response fields:
 - `duplicate_transaction_ids`
 - `server_knowledge`
 
+Returns `201`. Unlike create, the array has no item limit and may be empty. A
+row carrying the `id` of an existing transaction replaces that transaction.
+
 Create:
 
 `POST /v1/plans/{plan_id}/transactions`
@@ -628,6 +673,9 @@ Individual transaction:
 - `PATCH /v1/plans/{plan_id}/transactions/{transaction_id}`
 - `DELETE /v1/plans/{plan_id}/transactions/{transaction_id}`
 
+`PUT` behaves like `PATCH`: fields left out keep their stored values. Both
+ignore `deleted` and `import_id`.
+
 The register's cleared-state toggle uses
 `PATCH /v1/plans/{plan_id}/transactions/{transaction_id}/cleared` with a body
 such as `{ "expected_cleared": "uncleared", "cleared": "cleared" }`. Both
@@ -658,7 +706,13 @@ Updatable fields:
 - `needs_confirmation`
 - `claim_status`
 - `claimed_on`
-- `transfer_account_id`
+- `transfer_account_id` (makes a row a transfer when it has no `payee_id`, or
+  when the same request sets `payee_id` to `null`; ignored on a row that is
+  already a transfer. To point a transfer at another account, send that
+  account's `transfer_payee_id` as `payee_id`)
+- `matched_transaction_id`
+- `import_payee_name`
+- `import_payee_name_original`
 - `subtransactions` (replaces the whole split)
 
 #### To confirm
@@ -860,7 +914,7 @@ Content-Type: application/json
 
 Only an owner (or the default-plan API token) may import, and an `Idempotency-Key` is required. The response is `201` with `imported` (row counts per section), `replayed`, and `server_knowledge`. An exact retry replays and writes nothing; the same key with a different snapshot returns `409 conflict`.
 
-Snapshot format, version 1. Every section is an array and may be omitted. Amounts are integer milliunits, dates `YYYY-MM-DD`, and ids follow the category id rules above.
+Snapshot format, version 1. Every section may be omitted; each is an array except `rewards`, which is an object. Amounts are integer milliunits, dates `YYYY-MM-DD`, and ids follow the category id rules above.
 
 - `category_groups`: `id`, `name`, `hidden`, `internal`, `deleted`
 - `categories`: `id`, `category_group_id`, `name`, `hidden`, `internal`, `deleted`
@@ -885,7 +939,7 @@ Import rules:
 - Every reference must resolve inside the snapshot: groups, categories, payees, accounts, transfer accounts, and transfer links to a transaction or split line. Split lines must sum to their parent, which then has no category. Schedules may only name live payees and categories. Violations return `400` and write nothing.
 - Transfer links must be two-sided, as the server writes them. A row with `transfer_transaction_id` must also set `transfer_account_id`, and its counterpart must link back to it, sit in that account, carry the negated amount, and name the row's account as its own `transfer_account_id`. A split line's counterpart is a top-level transaction, never another split line. A `transfer_account_id` without a `transfer_transaction_id` (a one-sided transfer) is allowed.
 - A top-level key other than `format`, `version`, `exported_at` and the sections above (for example `month_assignments`) returns `400`, so nothing is dropped silently. `deleted: true` transactions, split lines and schedules are skipped; an account with `deleted: true` returns `400`.
-- `needs_confirmation`, `claim_status` and `claimed_on` on a transaction are optional on import: absent means not to confirm and no claim. `claimed_on` is exported only with `claim_status: claimed`.
+- `needs_confirmation`, `claim_status` and `claimed_on` on a transaction are optional on import: absent means not to confirm and no claim. `claimed_on` is exported as `null` unless `claim_status` is `claimed`.
 - `on_budget` defaults from `type`. An account without a transfer payee gets a `Transfer : <name>` payee with an id stable for that plan and account. Balances are recomputed from `opening_balance` and the imported transactions.
 - An id that already exists anywhere on the server returns `409 conflict`, and nothing is imported.
 - The request body is limited to 8 MiB (`413 payload_too_large`). Imports are meant for device-sized ledgers. A very large ledger (tens of thousands of transactions) should be loaded with the offline bootstrap procedure in [Restoring or bulk-loading D1 data](deployment.md#restoring-or-bulk-loading-d1-data) instead.
@@ -895,6 +949,8 @@ The import is one atomic write. Each table's rows are bound as JSON chunks of at
 ## Native Endpoints
 
 Unless a route names the plan in its path, the `/api` routes below act on the plan named by the `plan_id` query parameter, defaulting to `HOWMUCH_DEFAULT_PLAN_ID`. Quick entry, the imports and the Rewards writes also accept `plan_id` in the JSON body, which wins. `POST /api/import/rewards-tracker` is stricter: it checks write access to the query or default plan before it reads the body, and then to the body's plan, so name the target plan in the query as well. A caller with no access to that plan gets `404 resource_not_found`; a viewer gets `403 forbidden` on writes.
+
+`GET /health` returns `{ "ok": true }` without credentials and without the `data` wrapper.
 
 ### Changing plan formats
 
@@ -970,7 +1026,8 @@ Extra filters:
 - `interval` on Income vs Spending, Net Worth and Age of Money: `day`, `week`,
   `month` (the default) or `year`. Net Worth and Age of Money return 400 for
   any other value, for a `from` after `to`, and for a range of more than 3,660
-  periods
+  periods. Income vs Spending does not validate it: any other value groups
+  by month
 - `include_closed_accounts` on Net Worth
 - `top_payees_limit` on Spending Breakdown
 - `group` on Rewards (`flag`, `payee`, `category`, `memo`)
@@ -1021,7 +1078,7 @@ server cannot read exactly is a 400: hex or exponent spellings, malformed
 grouping, digits beyond the currency's `decimal_digits`, and any amount beyond
 ±1,000,000,000,000 units (±10^15 milliunits), the cap on every amount write.
 
-Returns `201` with `transaction` and `server_knowledge`; unlike the `/v1` create there is no `transaction_ids`. `client_id` becomes the transaction's id, `date` defaults to today in UTC, `payee` is accepted as another name for `payee_name`, split lines may carry `payee_id` and `payee_name`, and the row is created approved.
+Returns `201` with `transaction` and `server_knowledge`; unlike the `/v1` create there is no `transaction_ids`. `client_id` becomes the transaction's id, so a second request with the same `client_id` returns `400 bad_request`. `date` defaults to today in UTC, `payee` is accepted as another name for `payee_name`, split lines may carry `payee_id` and `payee_name`, and the row is created approved.
 
 ### Imports
 
@@ -1118,7 +1175,8 @@ entry. A row whose amount cannot be read exactly is recorded as failed rather
 than stored as a guess.
 
 Returns `201` with `import_session_id` and the counts `imported`, `duplicate`
-and `failed`.
+and `failed`. A row is a duplicate by the bulk import rule (`import_id` on the
+account, then the fuzzy match); it is counted and not inserted.
 
 ### Category suggestions (Jev)
 
@@ -1179,8 +1237,8 @@ or at least 0.85 when there is no past evidence (no history for the payee and no
 similarly named transactions); otherwise the transaction is created uncategorised. Transfers, splits and rows with
 an explicit category are never changed. The step is best effort: it has a 5-second
 budget with no retries, and a slow or failing TypeSafe never fails the create.
-A create that repeats an existing transaction id (a retry) keeps that row's stored
-category and does not call Jev again. Imports, CSV uploads and scheduled
+A create that repeats an existing transaction id returns `400 bad_request` and
+changes nothing; send an `import_id` to make a create safe to retry. Imports, CSV uploads and scheduled
 materialisation are not auto-categorised.
 
 ### AI-assisted reward tools
