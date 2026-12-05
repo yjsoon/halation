@@ -125,7 +125,7 @@ Each user's own way of organising the account list in a plan. Any member may rea
 }
 ```
 
-All five fields are required. `account_order_by_group` maps a group id to an ordered list of account ids, and `account_group_sorts` maps a group id to `manual`, `alphabetical` or `mostUsedLast30Days`. A group id is `favourites`, `cash`, `credit`, `tracking`, `closed` or the id of a custom group. Each custom group is `{ id, name, account_ids }` and may not reuse a built-in id or name. `expected_revision` is the revision last read (0 for the first save). The response is the saved `account_preferences` with `account_preferences_revision` raised by one; a stale `expected_revision` returns `409 account_preferences_conflict` and changes nothing.
+All five fields are required. `account_order_by_group` maps a group id to an ordered list of account ids, and `account_group_sorts` maps a group id to `manual`, `alphabetical` or `mostUsedLast30Days`. A group id is `favourites`, `cash`, `credit`, `tracking`, `closed` or the id of a custom group. Each custom group is `{ id, name, account_ids }` and may not reuse a built-in id or name. `expected_revision` is the revision last read (0 for the first save). The response is the saved `account_preferences` with `account_preferences_revision` raised by one; a stale `expected_revision` returns `409 account_preferences_conflict` and changes nothing. One retry is safe: repeating the request that produced the current revision, with the same body and the same `expected_revision`, returns `200` with that revision and saves nothing new.
 
 ### Accounts
 
@@ -157,7 +157,8 @@ for credit cards.
 Update body: `{ "account": { "icon": "🐷", "name": "Everyday", "type": "savings" } }`.
 Supply `icon`, `name`, `type`, or any combination. `type` is optional and must
 be one of the Halation account kinds. `on_budget` is derived from `type` and is
-rejected if sent. `icon` must be a single emoji; `name` is stored as typed.
+rejected if sent. `icon` must be a single emoji; `name` has surrounding spaces
+trimmed, as on create, and is otherwise stored as typed. A blank `name` is `400`.
 Account records never return a leading emoji in `name`, though: reads strip
 it, and show it as `icon` when the stored icon is still the type default. A name change also renames the matching
 `Transfer : …` payee. A type change that omits `icon` follows the new type
@@ -595,7 +596,7 @@ Minimum create body:
 }
 ```
 
-A single create returns `201` with `transaction`, `transaction_ids` and `server_knowledge`. If the request includes an `import_id` that already exists on that account, the API returns the existing transaction rather than creating a duplicate: `200` with `transaction`, `transaction_ids`, `duplicate_import_ids` and `server_knowledge`. This check comes first, so a create that repeats both an existing `id` and that row's `import_id` gets this `200`, not the `400` for a repeated `id`. A new `import_id` always inserts, even when account, date, amount, and payee match an existing row. Bulk `POST /transactions/import` checks `import_id` on the account first and then still fuzzy-matches: the same account, date and amount, plus the first of `payee_id`, `payee_name` (ignoring the case of ASCII letters only, so `école` does not match `École`), `memo` or `category_id` that the row carries. A row with none of those four never fuzzy-matches. A fuzzy-matched row is not inserted even when its `import_id` is new: its `import_id` is listed in `duplicate_import_ids` and the existing row's id in `duplicate_transaction_ids`. So retrying an OpenClaw or iOS write with the same `import_id` is safe, and a single create never collapses two identical same-day captures, but a bulk import can.
+A single create returns `201` with `transaction`, `transaction_ids` and `server_knowledge`. If the request includes an `import_id` that already exists on that account, the API returns the existing transaction rather than creating a duplicate: `200` with `transaction`, `transaction_ids`, `duplicate_import_ids` and `server_knowledge`. This check comes first, so a create that repeats both an existing `id` and that row's `import_id` gets this `200`, not the `400` for a repeated `id`. A new `import_id` never matches an existing row on a single create, even when account, date, amount, and payee match one: the row is inserted unless the create fails for another reason, such as an `id` that already exists (`400`). Bulk `POST /transactions/import` checks `import_id` on the account first and then still fuzzy-matches: the same account, date and amount, plus the first of `payee_id`, `payee_name` (ignoring the case of ASCII letters only, so `école` does not match `École`), `memo` or `category_id` that the row carries. A row with none of those four never fuzzy-matches. A fuzzy-matched row is not inserted even when its `import_id` is new: its `import_id` is listed in `duplicate_import_ids` and the existing row's id in `duplicate_transaction_ids`. So retrying an OpenClaw or iOS write with the same `import_id` is safe, and a single create never collapses two identical same-day captures, but a bulk import can.
 
 Collection update:
 
