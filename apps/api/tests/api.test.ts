@@ -2814,6 +2814,7 @@ describe("password authentication", () => {
       // No session, so nothing for a client to gate a cached paint on.
       session_expires_at: null,
       categoriser_enabled: false,
+      native_personal_tokens: true,
     });
 
     const setup = await authRequest(
@@ -3081,11 +3082,6 @@ describe("password authentication", () => {
     expect((await handler(new Request("https://howmuch.test/api/auth/personal-tokens", {
       headers: { authorization: "Bearer test-token" },
     }))).status).toBe(401);
-    const nativeResponse = await authRequest("/api/auth/token", { username: "owner", password });
-    const nativeToken = (await nativeResponse.json()).data.token;
-    expect((await handler(new Request("https://howmuch.test/api/auth/personal-tokens", {
-      headers: { authorization: `Bearer ${nativeToken}` },
-    }))).status).toBe(401);
 
     const revoked = await handler(new Request(`https://howmuch.test/api/auth/personal-tokens/${created.id}`, {
       method: "DELETE",
@@ -3101,6 +3097,38 @@ describe("password authentication", () => {
     }))).status).toBe(200);
     const afterRevoke = await handler(new Request("https://howmuch.test/api/auth/personal-tokens", { headers: { cookie } }));
     expect((await afterRevoke.json()).data.tokens[0].revoked_at).toBeNumber();
+  });
+
+  test("a native session manages API tokens; machine credentials cannot", async () => {
+    await authRequest("/api/auth/setup", { username: "owner", password }, { authorization: "Bearer test-token" });
+    const native = (await (await authRequest("/api/auth/token", { username: "owner", password })).json()).data.token;
+    const tokens = (authorization: string, init: RequestInit = {}, id = "") =>
+      handler(new Request(`https://howmuch.test/api/auth/personal-tokens${id}`, {
+        ...init,
+        headers: { authorization, "content-type": "application/json" },
+      }));
+
+    // No Origin header: a bearer session is not sent by a browser, so CSRF does not apply.
+    const createdResponse = await tokens(`Bearer ${native}`, { method: "POST", body: JSON.stringify({ name: "Shortcut on iPhone" }) });
+    expect(createdResponse.status).toBe(201);
+    const created = (await createdResponse.json()).data;
+    expect(created.value).toMatch(/^hm_pat_[A-Za-z0-9_-]{43}$/);
+    expect((await (await tokens(`Bearer ${native}`)).json()).data.tokens).toEqual([
+      { id: created.token.id, name: "Shortcut on iPhone", created_at: created.token.created_at, revoked_at: null },
+    ]);
+
+    // A personal token and the static token still cannot list, mint or revoke.
+    for (const machine of [created.value, "test-token"]) {
+      expect((await tokens(`Bearer ${machine}`)).status).toBe(401);
+      expect((await tokens(`Bearer ${machine}`, { method: "POST", body: JSON.stringify({ name: "Another" }) })).status).toBe(401);
+      expect((await tokens(`Bearer ${machine}`, { method: "DELETE" }, `/${created.token.id}`)).status).toBe(401);
+    }
+    expect((await handler(new Request("https://howmuch.test/v1/user", { headers: { authorization: `Bearer ${created.value}` } }))).status).toBe(200);
+
+    const revoked = await tokens(`Bearer ${native}`, { method: "DELETE" }, `/${created.token.id}`);
+    expect(revoked.status).toBe(200);
+    expect((await revoked.json()).data.token.revoked_at).toBeNumber();
+    expect((await handler(new Request("https://howmuch.test/v1/user", { headers: { authorization: `Bearer ${created.value}` } }))).status).toBe(401);
   });
 
   test("enforces cookie CSRF and membership roles before plan access", async () => {

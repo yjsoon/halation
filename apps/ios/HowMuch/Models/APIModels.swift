@@ -36,6 +36,26 @@ struct AuthStatusPayload: Decodable {
   /// True when the server sends new transactions to TypeSafe for a category.
   /// Optional: older servers do not send it.
   let categoriserEnabled: Bool?
+  /// True when the server lets this app's session manage personal API tokens.
+  /// Older servers omit it and refuse the request as if the session had expired.
+  let nativePersonalTokens: Bool?
+}
+
+/// A long-lived credential for scripts and other apps. The secret itself is
+/// returned once, by `CreatedPersonalAPIToken`, and never again.
+struct PersonalAPIToken: Decodable, Equatable, Identifiable {
+  let id: String
+  let name: String
+  /// Unix seconds.
+  let createdAt: Int
+  /// Unix seconds; nil while the token still works.
+  let revokedAt: Int?
+}
+
+struct CreatedPersonalAPIToken: Decodable, Equatable {
+  let token: PersonalAPIToken
+  /// The `hm_pat_…` bearer value.
+  let value: String
 }
 
 struct PlansPayload: Decodable {
