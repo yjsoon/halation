@@ -313,17 +313,21 @@ FROM accounts`,no=`${qr} WHERE plan_id = ? AND deleted = 0 ORDER BY closed, name
        LEFT JOIN category_groups cg ON cg.id = c.category_group_id
        WHERE ${r} AND ${i.isSpending}
        GROUP BY 1, 2, 3, 4
-       ORDER BY amount DESC, category_group_id, category_id`,a),o=ft(a,t.topPayeesLimit??5),c=await this.db.all(`WITH lines AS (${n})
-       SELECT
-         COALESCE(lines.payee_id, 'unknown-payee') AS payee_id,
-         COALESCE(p.name, lines.payee_name_snapshot, 'Unknown') AS payee_name,
-         SUM(${i.spent}) AS amount
-       FROM lines
-       LEFT JOIN payees p ON p.id = lines.payee_id
-       WHERE ${r} AND ${i.isSpending}
-       GROUP BY 1, 2
+       ORDER BY amount DESC, category_group_id, category_id`,a),o=ft(a,t.topPayeesLimit??5),c=await this.db.all(`WITH lines AS (${n}),
+       by_payee AS (
+         SELECT
+           COALESCE(lines.payee_id, 'unknown-payee') AS payee_id,
+           COALESCE(p.name, lines.payee_name_snapshot, 'Unknown') AS payee_name,
+           SUM(${i.spent}) AS amount
+         FROM lines
+         LEFT JOIN payees p ON p.id = lines.payee_id
+         WHERE ${r} AND ${i.isSpending}
+         GROUP BY 1, 2
+       )
+       SELECT payee_id, payee_name, amount, (SELECT SUM(MAX(amount, 0)) FROM by_payee) AS paid
+       FROM by_payee
        ORDER BY amount DESC, payee_id, payee_name
-       LIMIT ${o}`,a),l=s.reduce((m,_)=>m+Number(_.amount),0),u=s.reduce((m,_)=>m+Math.max(0,Number(_.amount)),0),d=(m)=>m>0&&u>0?m/u:0;return{total:l,groups:s.map((m)=>({category_id:m.category_id,category_name:m.category_name,category_group_id:m.category_group_id,category_group_name:m.category_group_name,amount:Number(m.amount),share:d(Number(m.amount)),transaction_count:Number(m.transaction_count)})),top_payees:c.map((m)=>({payee_id:m.payee_id==="unknown-payee"?null:m.payee_id,payee_name:m.payee_name,amount:Number(m.amount),share:d(Number(m.amount))}))}}async incomeVsSpending(e,t={}){let{linesSql:n,where:r,params:a}=this.lineFilters(e,t),i=t.interval??"month",s=ua(t.netRefunds),o=await this.db.all(`WITH lines AS (${n})
+       LIMIT ${o}`,a),l=s.reduce((m,_)=>m+Number(_.amount),0),u=s.reduce((m,_)=>m+Math.max(0,Number(_.amount)),0),d=(m,_=u)=>m>0&&_>0?m/_:0;return{total:l,groups:s.map((m)=>({category_id:m.category_id,category_name:m.category_name,category_group_id:m.category_group_id,category_group_name:m.category_group_name,amount:Number(m.amount),share:d(Number(m.amount)),transaction_count:Number(m.transaction_count)})),top_payees:c.map((m)=>({payee_id:m.payee_id==="unknown-payee"?null:m.payee_id,payee_name:m.payee_name,amount:Number(m.amount),share:d(Number(m.amount),Number(m.paid??0))}))}}async incomeVsSpending(e,t={}){let{linesSql:n,where:r,params:a}=this.lineFilters(e,t),i=t.interval??"month",s=ua(t.netRefunds),o=await this.db.all(`WITH lines AS (${n})
        SELECT
          ${hu(i)} AS period,
          ${s.totals}

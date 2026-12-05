@@ -44,15 +44,22 @@ export class AsyncReportService {
     );
     const limit = bind(params, filters.topPayeesLimit ?? 5);
     const topPayeeRows = await this.db.all<Row>(
-      `WITH lines AS (${linesSql})
-       SELECT
-         COALESCE(lines.payee_id, 'unknown-payee') AS payee_id,
-         COALESCE(p.name, lines.payee_name_snapshot, 'Unknown') AS payee_name,
-         SUM(${flow.spent}) AS amount
-       FROM lines
-       LEFT JOIN payees p ON p.id = lines.payee_id
-       WHERE ${where} AND ${flow.isSpending}
-       GROUP BY 1, 2
+      // `paid` is what every payee was paid, not only the top ones: netted
+      // by payee it differs from the categories' spending, so payee shares
+      // have their own whole.
+      `WITH lines AS (${linesSql}),
+       by_payee AS (
+         SELECT
+           COALESCE(lines.payee_id, 'unknown-payee') AS payee_id,
+           COALESCE(p.name, lines.payee_name_snapshot, 'Unknown') AS payee_name,
+           SUM(${flow.spent}) AS amount
+         FROM lines
+         LEFT JOIN payees p ON p.id = lines.payee_id
+         WHERE ${where} AND ${flow.isSpending}
+         GROUP BY 1, 2
+       )
+       SELECT payee_id, payee_name, amount, (SELECT SUM(MAX(amount, 0)) FROM by_payee) AS paid
+       FROM by_payee
        ORDER BY amount DESC, payee_id, payee_name
        LIMIT ${limit}`,
       params,
@@ -62,7 +69,7 @@ export class AsyncReportService {
     // Shares are of the money spent, so they still add up to one when a
     // category was refunded more than it spent; that category has no share.
     const spent = rows.reduce((sum, row) => sum + Math.max(0, Number(row.amount)), 0);
-    const share = (amount: number) => (amount > 0 && spent > 0 ? amount / spent : 0);
+    const share = (amount: number, whole = spent) => (amount > 0 && whole > 0 ? amount / whole : 0);
     return {
       total,
       groups: rows.map((row) => ({
@@ -78,7 +85,7 @@ export class AsyncReportService {
         payee_id: row.payee_id === "unknown-payee" ? null : row.payee_id,
         payee_name: row.payee_name,
         amount: Number(row.amount),
-        share: share(Number(row.amount)),
+        share: share(Number(row.amount), Number(row.paid ?? 0)),
       })),
     };
   }

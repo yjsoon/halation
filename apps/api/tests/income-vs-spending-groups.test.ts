@@ -295,9 +295,11 @@ describe("net_refunds", () => {
     expect(net.data.groups[4].share).toBe(0);
     // FairPrice: 300_000 less its 50_000 refund. No payee: 150_000 + 20_000
     // + 10_000 spent, less 5_000 + 30_000 + 15_000 refunded.
+    // A payee's share is of what payees were paid, not of the categories'
+    // spending: netted by payee the two sums differ, and the shares add up.
     expect(net.data.top_payees).toEqual([
-      { payee_id: "fairprice", payee_name: "FairPrice", amount: 250_000, share: 250_000 / 410_000 },
-      { payee_id: null, payee_name: "Unknown", amount: 130_000, share: 130_000 / 410_000 },
+      { payee_id: "fairprice", payee_name: "FairPrice", amount: 250_000, share: 250_000 / 380_000 },
+      { payee_id: null, payee_name: "Unknown", amount: 130_000, share: 130_000 / 380_000 },
     ]);
   });
 
