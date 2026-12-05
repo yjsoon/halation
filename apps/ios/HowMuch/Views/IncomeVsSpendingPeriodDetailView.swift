@@ -525,7 +525,13 @@ struct IncomeVsSpendingPeriodDetailView: View {
         VStack(spacing: 0) {
           ForEach(Array(groups.incomeByPayee.enumerated()), id: \.element.id) { index, group in
             NavigationLink {
-              registerLink(payee: group, amountFilter: .income)
+              // A payee's refunds are inflows too. Whether an inflow is
+              // income goes by its category, so the list keeps to the
+              // categories the report counted as income.
+              registerLink(
+                payee: group, amountFilter: .income,
+                incomeCategoryIDs: Set(groups.incomeByCategory.map(\.categoryID))
+              )
             } label: {
               incomeRow(group, index: index)
             }
@@ -654,13 +660,19 @@ struct IncomeVsSpendingPeriodDetailView: View {
   }
 
   @ViewBuilder
-  private func registerLink(categoryID: String? = nil, payee: IncomeVsSpendingPayeeGroup? = nil, amountFilter: RegisterAmountFilter?) -> some View {
+  private func registerLink(
+    categoryID: String? = nil,
+    payee: IncomeVsSpendingPayeeGroup? = nil,
+    amountFilter: RegisterAmountFilter?,
+    incomeCategoryIDs: Set<String>? = nil
+  ) -> some View {
     if let selected = selectedRow {
       let dateRange = IncomeVsSpendingMaths.drillDownRange(selected)
       RegisterView(
         scope: .all,
         categoryID: categoryID,
-        categoryIDs: scope.categoryIDs.isEmpty ? nil : scope.categoryIDs,
+        // The report is already inside the scope, so its income categories are too.
+        categoryIDs: incomeCategoryIDs ?? (scope.categoryIDs.isEmpty ? nil : scope.categoryIDs),
         payeeID: payee?.payeeID,
         payeeName: payee?.payeeName,
         missingPayee: payee.map { $0.payeeID == nil && $0.payeeName == "No payee" } ?? false,

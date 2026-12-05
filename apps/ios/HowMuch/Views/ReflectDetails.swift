@@ -495,7 +495,9 @@ struct SpendingBreakdownDetailView: View {
 
           headlineCard(rows: rows, total: total, transactionCount: transactionCount)
 
-          if scope.categoryIDs.isEmpty, excluded > 0 || model.includeQuietSpending {
+          // Net of refunds the hidden categories can come to zero or less,
+          // and the choice to include them is still there to make.
+          if scope.categoryIDs.isEmpty, !split.quiet.isEmpty || model.includeQuietSpending {
             quietToggleNote(excluded: excluded)
           }
 
@@ -567,7 +569,7 @@ struct SpendingBreakdownDetailView: View {
       Text(
         model.includeQuietSpending
           ? "Including hidden & non-personal categories."
-          : "\(MoneyCodec.displayString(for: max(excluded, 0), currencyFormat: model.currencyFormat)) in hidden & non-personal categories excluded."
+          : "\(MoneyCodec.displayString(for: excluded, currencyFormat: model.currencyFormat)) in hidden & non-personal categories excluded."
       )
       .font(.footnote)
       .foregroundStyle(.secondary)
