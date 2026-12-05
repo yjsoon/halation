@@ -173,7 +173,9 @@ the account stays; close it instead. A delete also removes the account's
 
 Without an `id` the server generates one and treats `balance` as the opening
 balance. With a client-chosen `id`, `balance` is not an opening balance and is
-lost at the account's first transaction, so send `opening_balance` instead. A
+lost at the account's first transaction, so send `opening_balance`. On its own
+`opening_balance` leaves `balance` at 0 until that first transaction, so send
+`balance` and `cleared_balance` with the same value as well. A
 `POST` whose `id` already exists in the plan returns `201` and overwrites that
 account. Every account also owns a `Transfer : <name>` payee (created on demand
 and backfilled by migration), exposed through `transfer_payee_id`. Account
@@ -273,8 +275,9 @@ Create body:
 ```
 
 Returns `201` with `payee` and `server_knowledge`. A name that matches an
-existing payee, ignoring case, returns that payee, still with `201`, and
-creates nothing.
+existing payee, ignoring the case of ASCII letters only, returns that payee,
+still with `201`, and creates nothing. `CAFE` matches `Cafe`; `école` does not
+match `École` and becomes a second payee.
 
 #### Payee defaults (Halation extension)
 
@@ -553,7 +556,10 @@ Response fields:
 - `server_knowledge`
 
 Returns `201`. Unlike create, the array has no item limit and may be empty. A
-row carrying the `id` of an existing transaction replaces that transaction.
+row carrying the `id` of an existing transaction replaces that transaction,
+but only when the duplicate rule under Create below does not match it first: a
+row that matches by `import_id` or by the fuzzy match is skipped and nothing
+is changed, even when it carries an `id`.
 
 Create:
 
@@ -565,6 +571,10 @@ Many-create returns `201` with `transaction_ids`, `transactions`,
 `duplicate_import_ids`, and `server_knowledge`. An item whose `import_id`
 already exists on that account is listed in `duplicate_import_ids` and is
 not inserted. The matching existing id still appears in `transaction_ids`.
+Items are written one at a time, not as one atomic batch: an item that fails
+when written, such as one that repeats an existing `id`, fails the request,
+but the items before it stay committed. Send an `import_id` on every item so
+that retrying the whole array is safe.
 
 Minimum create body:
 
@@ -583,7 +593,7 @@ Minimum create body:
 }
 ```
 
-A single create returns `201` with `transaction`, `transaction_ids` and `server_knowledge`. If the request includes an `import_id` that already exists on that account, the API returns the existing transaction rather than creating a duplicate: `200` with `transaction`, `transaction_ids`, `duplicate_import_ids` and `server_knowledge`. A new `import_id` always inserts, even when account, date, amount, and payee match an existing row. Bulk `POST /transactions/import` checks `import_id` on the account first and then still fuzzy-matches: the same account, date and amount, plus the first of `payee_id`, `payee_name` (ignoring case), `memo` or `category_id` that the row carries. A row with none of those four never fuzzy-matches. A fuzzy-matched row is not inserted even when its `import_id` is new: its `import_id` is listed in `duplicate_import_ids` and the existing row's id in `duplicate_transaction_ids`. So retrying an OpenClaw or iOS write with the same `import_id` is safe, and a single create never collapses two identical same-day captures, but a bulk import can.
+A single create returns `201` with `transaction`, `transaction_ids` and `server_knowledge`. If the request includes an `import_id` that already exists on that account, the API returns the existing transaction rather than creating a duplicate: `200` with `transaction`, `transaction_ids`, `duplicate_import_ids` and `server_knowledge`. This check comes first, so a create that repeats both an existing `id` and that row's `import_id` gets this `200`, not the `400` for a repeated `id`. A new `import_id` always inserts, even when account, date, amount, and payee match an existing row. Bulk `POST /transactions/import` checks `import_id` on the account first and then still fuzzy-matches: the same account, date and amount, plus the first of `payee_id`, `payee_name` (ignoring the case of ASCII letters only, so `école` does not match `École`), `memo` or `category_id` that the row carries. A row with none of those four never fuzzy-matches. A fuzzy-matched row is not inserted even when its `import_id` is new: its `import_id` is listed in `duplicate_import_ids` and the existing row's id in `duplicate_transaction_ids`. So retrying an OpenClaw or iOS write with the same `import_id` is safe, and a single create never collapses two identical same-day captures, but a bulk import can.
 
 Collection update:
 
@@ -706,10 +716,13 @@ Updatable fields:
 - `needs_confirmation`
 - `claim_status`
 - `claimed_on`
-- `transfer_account_id` (makes a row a transfer when it has no `payee_id`, or
-  when the same request sets `payee_id` to `null`; ignored on a row that is
-  already a transfer. To point a transfer at another account, send that
-  account's `transfer_payee_id` as `payee_id`)
+- `transfer_account_id` (on a row that is not a transfer, makes it one when
+  the row has no `payee_id` or the same request sets `payee_id` to `null`. On
+  a row that is already a transfer it is ignored. To point a transfer at
+  another account, send that account's `transfer_payee_id` as `payee_id`.
+  Do not send `payee_id: null` to an existing transfer: with or without
+  `transfer_account_id`, that deletes the other side and leaves the row an
+  ordinary transaction, and no new transfer is made)
 - `matched_transaction_id`
 - `import_payee_name`
 - `import_payee_name_original`
@@ -1237,8 +1250,10 @@ or at least 0.85 when there is no past evidence (no history for the payee and no
 similarly named transactions); otherwise the transaction is created uncategorised. Transfers, splits and rows with
 an explicit category are never changed. The step is best effort: it has a 5-second
 budget with no retries, and a slow or failing TypeSafe never fails the create.
-A create that repeats an existing transaction id returns `400 bad_request` and
-changes nothing; send an `import_id` to make a create safe to retry. Imports, CSV uploads and scheduled
+A single create that repeats an existing transaction id returns `400 bad_request`
+and changes nothing, unless its `import_id` already exists on that account, which
+gets the `import_id` replay instead (see Create). Send an `import_id` to make a
+create safe to retry. Imports, CSV uploads and scheduled
 materialisation are not auto-categorised.
 
 ### AI-assisted reward tools
