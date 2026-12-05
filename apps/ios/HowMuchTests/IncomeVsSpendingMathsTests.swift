@@ -384,6 +384,39 @@ final class IncomeVsSpendingMathsTests: XCTestCase {
     ))
   }
 
+  /// A payee's income counts lines: an inflow filed under a category the
+  /// report counted as income. A split is listed for such a line, not for an
+  /// inflow on one line and an income category on another.
+  func testRegisterFilterListsIncomeByTheLine() throws {
+    let income: Set<String> = [CategoryGroup.uncategorisedCategoryID, "salary"]
+    let pay = try transaction(id: "pay", amount: 8_000, categoryID: "salary", payeeID: "acme")
+    let cashback = try transaction(id: "cashback", amount: 500, categoryID: nil, payeeID: "acme")
+    let refund = try transaction(id: "refund", amount: 300, categoryID: "groceries", payeeID: "acme")
+    // Pay clawed back under Salary beside a grocery refund: no line is income.
+    let clawback = try transaction(
+      id: "clawback", amount: -700, categoryID: nil, payeeID: "acme",
+      subtransactions: [["id": "a", "amount": -1_000, "categoryId": "salary"], ["id": "b", "amount": 300, "categoryId": "groceries"]]
+    )
+    // The same with a fee that has no category, as its parent has none.
+    let feeAndRefund = try transaction(
+      id: "fee", amount: -200, categoryID: nil, payeeID: "acme",
+      subtransactions: [["id": "a", "amount": -500], ["id": "b", "amount": 300, "categoryId": "groceries"]]
+    )
+    // Pay and a refund on one slip: the pay line takes the parent's category
+    // and is income, so the whole row is listed.
+    let payAndRefund = try transaction(
+      id: "slip", amount: 8_300, categoryID: "salary", payeeID: "acme",
+      subtransactions: [["id": "a", "amount": 8_000], ["id": "b", "amount": 300, "categoryId": "groceries"]]
+    )
+
+    let listed = [pay, cashback, refund, clawback, feeAndRefund, payAndRefund].map {
+      RegisterReportFilter.include(
+        $0, categoryIDs: income, payeeID: "acme", amountFilter: .income, excludePlainTransfers: true
+      )
+    }
+    XCTAssertEqual(listed, [true, true, false, false, false, true])
+  }
+
   private func period(_ key: String, income: Int, spending: Int, net: Int, cumulative: Int) -> IncomeVsSpendingPeriod {
     IncomeVsSpendingPeriod(period: key, income: income, spending: spending, net: net, cumulativeNet: cumulative)
   }
